@@ -163,6 +163,12 @@ func Test93PHP(t *testing.T) {
 }
 func Test93SQLiteReadonly(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "test #1.sqlite")
+	if _, err := SQLite(path, "SELECT 1"); err == nil {
+		t.Fatal("read-only SQLite opened a missing database")
+	}
+	if _, err := os.Stat(path); !os.IsNotExist(err) {
+		t.Fatal("read-only SQLite must not create a file", err)
+	}
 	db, err := sql.Open("sqlite3", path)
 	if err != nil {
 		t.Fatal(err)

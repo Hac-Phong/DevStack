@@ -11,7 +11,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"runtime"
 	"strconv"
 	"strings"
 	"time"
@@ -27,11 +26,11 @@ func SQLite(file, query string) (Grid, error) {
 	if len(query) > 65536 || !readQuery.MatchString(strings.TrimSpace(query)) || strings.Contains(strings.TrimSuffix(strings.TrimSpace(query), ";"), ";") {
 		return Grid{}, errors.New("SQLite chỉ nhận một câu SELECT")
 	}
-	path := filepath.ToSlash(file)
-	if runtime.GOOS == "windows" && !strings.HasPrefix(path, "/") {
-		path = "/" + path
+	u := url.URL{Scheme: "file", Path: filepath.ToSlash(file), RawQuery: "mode=ro"}
+	// The Go SQLite VFS expects file:C:/... rather than file:///C:/... on Windows.
+	if !strings.HasPrefix(u.Path, "/") {
+		u.Opaque = u.EscapedPath()
 	}
-	u := url.URL{Scheme: "file", Path: path, RawQuery: "mode=ro"}
 	db, err := sql.Open("sqlite3", u.String())
 	if err != nil {
 		return Grid{}, err
