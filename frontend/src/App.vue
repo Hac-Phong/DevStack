@@ -1,0 +1,1468 @@
+<script setup lang="ts">
+import { computed, ref, onMounted, onBeforeUnmount, nextTick } from "vue";
+import {
+  Layers3,
+  Moon,
+  Sun,
+  Minimize2,
+  Maximize2,
+  Star,
+  Code2,
+  Gauge,
+  HardDrive,
+  Database,
+  SquareTerminal,
+  LayoutDashboard,
+  FolderKanban,
+  Boxes,
+  ScrollText,
+  Settings2,
+  Play,
+  Square,
+  RotateCw,
+  Plus,
+  ArrowUpRight,
+  Download,
+  Check,
+  Terminal,
+  Globe2,
+  ChevronRight,
+  FolderOpen,
+  ShieldCheck,
+  Activity,
+  LoaderCircle,
+  Power,
+  X,
+  Stethoscope,
+  Box,
+  Pencil,
+  Server,
+  CircleAlert,
+} from "lucide-vue-next";
+import MySQLAccess from "./MySQLAccess.vue";
+import Console from "./Console.vue";
+import { defineAsyncComponent } from "vue";
+const Management = defineAsyncComponent(() => import("./Management.vue"));
+const Databases = defineAsyncComponent(() => import("./Databases.vue"));
+const launch = ref({ name: "", id: 0 }),
+  dbLaunch = ref({ name: "", id: 0 });
+function terminal(name: string) {
+  launch.value = { name, id: launch.value.id + 1 };
+  change(5);
+}
+function openDB(name: string) {
+  dbLaunch.value = { name, id: dbLaunch.value.id + 1 };
+  change(6);
+}
+type Project = {
+  Alias?: boolean;
+  Runtime: string;
+  Node: string;
+  Script: string;
+  Database: string;
+  Name: string;
+  Domain: string;
+  Root: string;
+  PHP: string;
+  Port: number;
+  HTTPS: boolean;
+};
+type Settings = {
+  Web?: string;
+  LocalMode: string;
+  LocalPHP: string;
+  PHPPort: number;
+  LocalTLS: boolean;
+  HTTP: number;
+  HTTPS: number;
+  DBPort: number;
+  Caddy: string;
+  MySQL: string;
+};
+type Service = {
+  ID: string;
+  Kind: string;
+  Version: string;
+  Ports: number[];
+  State: string;
+  Detail: string;
+  PID: number;
+};
+type Package = {
+  Kind: string;
+  Version: string;
+  Installed: boolean;
+  URL: string;
+};
+type Result = {
+  Frameworks?: Record<string, string>;
+  AutoMySQL: boolean;
+  Config: Settings & { Projects: Project[] | null };
+  Home: string;
+  Services: Service[] | null;
+  Packages: Package[];
+  Events: { Time: string; Service: string; Message: string }[] | null;
+  Text: string;
+  Error: string;
+};
+declare global {
+  interface Window {
+    runtime: {
+      EventsOn: (event: string, callback: (s: string) => void) => () => void;
+    };
+    go: {
+      main: {
+        App: {
+          Command: (args: string[]) => Promise<string>;
+          Open: (name: string) => Promise<string>;
+          Exit: () => Promise<string>;
+          Profile: (op: string, target: string) => Promise<string>;
+          StartTerminal: (
+            id: string,
+            name: string,
+            x: number,
+            y: number,
+          ) => Promise<void>;
+          CloseTerminal: (id: string) => Promise<void>;
+          ResizeTerminal: (id: string, x: number, y: number) => Promise<void>;
+          TerminalInput: (id: string, s: string) => Promise<void>;
+          Compact: (on: boolean) => Promise<void>;
+          Startup: (mode: string) => Promise<string>;
+          Extension: (v: string, name: string) => Promise<string>;
+          DBTools: (kind: string, op: string, name: string) => Promise<string>;
+          SQLite: (choose: boolean, query: string) => Promise<string>;
+          NewShell: (
+            id: string,
+            project: string,
+            cols: number,
+            rows: number,
+            kind: string,
+          ) => Promise<void>;
+          Database: (s: string) => Promise<string>;
+        };
+      };
+    };
+  }
+}
+const titles = {
+  node: "Node.js + npm + npx",
+  pnpm: "pnpm · cần Node.js",
+  yarn: "Yarn · cần Node.js",
+  git: "Git · MinGit",
+  composer: "Composer · cần PHP",
+  php: "PHP FastCGI",
+  mysql: "MySQL",
+  heidi: "HeidiSQL Portable",
+  caddy: "Caddy",
+  nginx: "Nginx",
+  apache: "Apache HTTP Server",
+  mariadb: "MariaDB",
+  postgres: "PostgreSQL",
+  redis: "Redis · MSYS2",
+  mongodb: "MongoDB",
+  mongosh: "MongoDB Shell",
+  mongotools: "MongoDB Database Tools",
+} as Record<string, string>;
+const nav = [
+  ["Tổng quan", LayoutDashboard],
+  ["Dự án", FolderKanban],
+  ["Kho gói", Boxes],
+  ["Nhật ký", ScrollText],
+  ["Cài đặt", Settings2],
+  ["Terminal", SquareTerminal],
+  ["Cơ sở dữ liệu", Database],
+  ["Dịch vụ", Gauge],
+  ["Dữ liệu mở rộng", HardDrive],
+  ["Web và LAN", Globe2],
+  ["Cấu hình PHP", Code2],
+] as const;
+const page = ref(0),
+  data = ref<Result>(),
+  busy = ref(""),
+  notice = ref(""),
+  failure = ref(""),
+  detail = ref(""),
+  editing = ref(false),
+  popup = ref(false);
+const selected = ref("caddy"),
+  log = ref(""),
+  logBox = ref<HTMLElement>(),
+  form = ref<Project>({
+    Name: "",
+    Runtime: "php",
+    Node: "",
+    Script: "",
+    Database: "",
+    Domain: "",
+    Root: "public",
+    PHP: "8.4.29",
+    Port: 0,
+    HTTPS: false,
+  });
+const prefs = ref<Settings>({
+  LocalMode: "auto",
+  LocalPHP: "8.4.29",
+  PHPPort: 9000,
+  LocalTLS: true,
+  HTTP: 80,
+  HTTPS: 443,
+  DBPort: 3306,
+  Caddy: "2.11.9",
+  MySQL: "",
+});
+const projects = computed(() => data.value?.Config.Projects || []),
+  services = computed(() => data.value?.Services || []),
+  packages = computed(() => data.value?.Packages || []);
+const running = computed(() => services.value.filter((s) => s.PID).length);
+const compact = ref(false),
+  dark = ref(localStorage.getItem("ds-theme") === "night"),
+  en = ref(localStorage.getItem("ds-lang") === "en"),
+  filter = ref("");
+const english = [
+  "Overview",
+  "Projects",
+  "Packages",
+  "Logs",
+  "Settings",
+  "Terminal",
+  "MySQL",
+  "Services",
+  "More databases",
+  "Web and LAN",
+  "PHP settings",
+];
+const tr = (vi: string, eng: string) => (en.value ? eng : vi);
+function theme() {
+  dark.value = !dark.value;
+  localStorage.setItem("ds-theme", dark.value ? "night" : "light");
+}
+function language() {
+  en.value = !en.value;
+  localStorage.setItem("ds-lang", en.value ? "en" : "vi");
+}
+async function resize(on: boolean) {
+  try {
+    await api().Compact(on);
+    compact.value = on;
+    notice.value = "";
+  } catch (e) {
+    failure.value = String(e);
+  }
+}
+const favorites = ref(
+  (localStorage.getItem("ds-stars") || "").split(",").filter(Boolean),
+);
+function star(name: string) {
+  const all = favorites.value;
+  favorites.value = all.includes(name)
+    ? all.filter((n) => n !== name)
+    : [name, ...all];
+  localStorage.setItem("ds-stars", favorites.value.join(","));
+}
+const found = computed(() =>
+  projects.value
+    .filter((p) =>
+      [p.Name, p.Domain, data.value?.Frameworks?.[p.Name]]
+        .join(" ")
+        .toLowerCase()
+        .includes(filter.value.trim().toLowerCase()),
+    )
+    .sort(
+      (a, b) =>
+        Number(favorites.value.includes(b.Name)) -
+        Number(favorites.value.includes(a.Name)),
+    ),
+);
+function processFor(p: Project) {
+  return services.value.find(
+    (s) => s.ID === (p.Runtime === "node" ? "node-" : "php-") + p.Name,
+  );
+}
+const healthy = computed(
+  () => services.value.filter((s) => s.State === "running" && !s.Detail).length,
+);
+const localhost = computed(() => services.value.find((s) => s.ID === "php"));
+const localReady = computed(() =>
+  [
+    "php",
+    "caddy",
+    ...(["nginx", "apache"].includes(data.value?.Config.Web || "")
+      ? [data.value?.Config.Web]
+      : []),
+  ].every((id) =>
+    services.value.some(
+      (s) => s.ID === id && s.State === "running" && !s.Detail,
+    ),
+  ),
+);
+const needsInstall = computed(() =>
+  services.value.some((s) => s.State === "missing"),
+);
+const mysqlChoice = computed(
+  () => versions("mysql").find((k) => k.Installed)?.Version || "8.4.13.1",
+);
+function localAddress(secure: boolean) {
+  const port = secure ? data.value?.Config.HTTPS : data.value?.Config.HTTP;
+  return (
+    (secure ? "https" : "http") +
+    "://localhost" +
+    (port === (secure ? 443 : 80) ? "" : ":" + port)
+  );
+}
+async function startAll() {
+  let missed = "";
+  if (
+    needsInstall.value &&
+    !(await act("Đang cài các gói còn thiếu…", "install", "stack"))
+  )
+    missed = failure.value;
+  await act("Đang khởi động các dịch vụ…", "start");
+  if (missed)
+    failure.value = [missed, failure.value].filter(Boolean).join(" · ");
+}
+const labels: Record<string, string> = {
+  running: "Đang chạy",
+  missing: "Thiếu gói",
+  conflict: "Trùng cổng",
+  stopped: "Đã dừng",
+  unhealthy: "Lỗi kết nối",
+};
+const versions = (kind: string) =>
+  packages.value.filter((p) => p.Kind === kind);
+const url = (p: Project) => {
+  const port = p.HTTPS ? data.value?.Config.HTTPS : data.value?.Config.HTTP;
+  return (
+    (p.HTTPS ? "https" : "http") +
+    "://" +
+    p.Domain +
+    (port === (p.HTTPS ? 443 : 80) ? "" : ":" + port)
+  );
+};
+const api = () => window.go.main.App;
+let interval: number,
+  timeout: number,
+  polling = false,
+  revision = 0;
+async function request(args: string[]): Promise<Result> {
+  return JSON.parse(await api().Command(args));
+}
+function toast(text: string) {
+  notice.value = text;
+  clearTimeout(timeout);
+  timeout = window.setTimeout(() => (notice.value = ""), 4500);
+}
+async function refresh() {
+  if (busy.value || polling) return;
+  polling = true;
+  const id = revision;
+  try {
+    const r = await request(["status"]);
+    if (id !== revision) return;
+    data.value = r;
+    if (r.Error) failure.value = r.Error;
+    if (page.value === 1 && !popup.value) void scan();
+    if (page.value === 3) {
+      const name = selected.value;
+      const t = await request(["logs", name]);
+      if (name !== selected.value || id !== revision) return;
+      const box = logBox.value,
+        follow =
+          !box || box.scrollHeight - box.scrollTop - box.clientHeight < 35;
+      log.value = t.Text || t.Error || "Chưa có nhật ký";
+      await nextTick();
+      if (follow && logBox.value)
+        logBox.value.scrollTop = logBox.value.scrollHeight;
+    }
+  } catch (e) {
+    failure.value = String(e);
+  } finally {
+    polling = false;
+  }
+}
+async function act(title: string, ...args: string[]) {
+  if (busy.value) return false;
+  busy.value = title;
+  failure.value = "";
+  notice.value = "";
+  revision++;
+  try {
+    const r = await request(args);
+    if (r.Config && r.Packages) data.value = r;
+    if (r.Error) {
+      failure.value = r.Error;
+      return false;
+    }
+    toast(r.Text || title);
+    return true;
+  } catch (e) {
+    failure.value = String(e);
+    return false;
+  } finally {
+    busy.value = "";
+  }
+}
+async function installHeidi() {
+  const item = versions("heidi").find((p) => p.URL);
+  if (!item) {
+    failure.value = "Không tìm thấy gói HeidiSQL trong danh mục.";
+    return false;
+  }
+  return act("Đang cài HeidiSQL", "install", "heidi@" + item.Version);
+}
+function change(i: number) {
+  if (compact.value) void resize(false);
+  if (i !== page.value) notice.value = "";
+  page.value = i;
+  document.querySelector("main")?.scrollTo(0, 0);
+  failure.value = "";
+  detail.value = "";
+  if (i === 4 && data.value) {
+    const { Projects: _, ...settings } = data.value.Config;
+    prefs.value = { ...settings };
+  }
+  if (i === 3) refresh();
+  if (i === 1) void scan();
+}
+const candidates = ref<Project[]>([]),
+  kind = ref(""),
+  importing = ref(false),
+  scanning = ref(false);
+const templates = [
+  ["php", "PHP thuần"],
+  ["node", "Node.js"],
+  ["laravel", "Laravel"],
+  ["wordpress", "WordPress"],
+  ["express", "Express"],
+  ["vue", "Vue"],
+  ["react", "React"],
+  ["next", "Next.js"],
+  ["nuxt", "Nuxt"],
+];
+async function scan() {
+  if (scanning.value || busy.value) return;
+  scanning.value = true;
+  try {
+    const r = await request(["discover"]);
+    if (r.Error) throw Error(r.Error);
+    candidates.value = JSON.parse(r.Text || "[]") || [];
+  } catch (e) {
+    failure.value = String(e);
+  } finally {
+    scanning.value = false;
+  }
+}
+function choose() {
+  const f = form.value;
+  f.Runtime = ["php", "wordpress", "laravel"].includes(kind.value)
+    ? "php"
+    : "node";
+  f.Root = kind.value === "wordpress" ? "htdocs" : "public";
+  f.Script = "";
+  if (f.Runtime === "node")
+    f.Node = versions("node").find((v) => v.Installed)?.Version || "24.24.0";
+}
+function adopt(p: Project) {
+  edit();
+  importing.value = true;
+  form.value = { ...p };
+}
+function edit(p?: Project) {
+  failure.value = "";
+  editing.value = !!p;
+  kind.value = "php";
+  importing.value = false;
+  form.value = p
+    ? { ...p, Runtime: p.Runtime || "php" }
+    : {
+        Name: "",
+        Runtime: "php",
+        Node: "",
+        Script: "",
+        Database: "",
+        Domain: "",
+        PHP:
+          versions("php").find((k) => k.Installed && k.Version === "8.4.29")
+            ?.Version ||
+          versions("php").find((k) => k.Installed)?.Version ||
+          "8.4.29",
+        Root: "public",
+        Port: 0,
+        HTTPS: false,
+      };
+  popup.value = true;
+}
+const useTemplate = computed(
+  () =>
+    !editing.value && !importing.value && !["php", "node"].includes(kind.value),
+);
+async function save() {
+  if (form.value.Runtime === "node") {
+    form.value.PHP = "";
+    if (!form.value.Node) form.value.Node = "24.24.0";
+  } else {
+    form.value.Script = "";
+    if (!form.value.PHP) form.value.PHP = "8.4.29";
+  }
+  if (!form.value.Domain) form.value.Domain = form.value.Name + ".test";
+  if (
+    await act(
+      useTemplate.value
+        ? "Đang cài " + kind.value + " vào thư mục mới…"
+        : "Lưu dự án",
+      ...(useTemplate.value
+        ? ["quick", kind.value]
+        : [editing.value ? "edit" : "add"]),
+      JSON.stringify(form.value),
+    )
+  ) {
+    popup.value = false;
+    change(1);
+  }
+}
+async function open(name: string) {
+  const error = await api().Open(name);
+  if (error) failure.value = error;
+}
+function showLog(name: string) {
+  selected.value = name;
+  log.value = "";
+  change(3);
+}
+async function confirmAction(cmd: string) {
+  const messages: Record<string, string> = {
+    "hosts-apply":
+      "Đồng bộ các tên miền vừa xem vào hosts? Windows sẽ yêu cầu quyền quản trị cho ds.exe. DevStack lưu bản sao trước khi ghi.",
+    trust:
+      "Thêm chứng chỉ gốc Caddy của DevStack vào kho tin cậy của tài khoản Windows này?",
+    untrust: "Xóa chứng chỉ gốc DevStack khỏi kho tin cậy?",
+    exit: "Dừng tất cả dịch vụ và thoát DevStack?",
+  };
+  detail.value = messages[cmd];
+  confirmCmd.value = cmd;
+}
+const confirmCmd = ref("");
+async function agree() {
+  detail.value = "";
+  if (confirmCmd.value === "exit") {
+    busy.value = "Đang thoát";
+    revision++;
+    const err = await api().Exit();
+    if (err) {
+      failure.value = err;
+      busy.value = "";
+    }
+    return;
+  }
+  await act("Đang cập nhật", confirmCmd.value);
+}
+let offTray: (() => void) | undefined;
+onMounted(() => {
+  offTray = window.runtime?.EventsOn?.("tray-terminal", () => terminal(""));
+  refresh();
+  interval = window.setInterval(refresh, 2200);
+});
+onBeforeUnmount(() => {
+  offTray?.();
+  clearInterval(interval);
+  clearTimeout(timeout);
+});
+</script>
+
+<template>
+  <div class="shell" :class="{ compact, night: dark }">
+    <div v-if="compact" class="mini">
+      <div class="heading">
+        <h2>DevStack <span class="sub">0.9.3</span></h2>
+        <button class="outline" @click="resize(false)">
+          <Maximize2 />{{ tr("Mở rộng", "Expand") }}
+        </button>
+      </div>
+      <div class="panel pad mb-4">
+        <div class="flex gap-2 items-center mb-3">
+          <strong class="grow"
+            >{{ healthy }} / {{ services.length }}
+            {{ tr("sẵn sàng", "ready") }}</strong
+          >
+          <button
+            class="primary"
+            :disabled="
+              !!busy || !services.length || healthy === services.length
+            "
+            @click="startAll"
+          >
+            <Play />{{ tr("Chạy tất cả", "Start all") }}
+          </button>
+          <button
+            class="outline"
+            :disabled="!!busy || !running"
+            @click="act('Dừng', 'stop')"
+          >
+            <Square />{{ tr("Dừng", "Stop") }}
+          </button>
+        </div>
+        <button class="w-full" v-for="s in services" @click="change(7)">
+          <i :class="{ on: s.State === 'running' }" />{{ s.ID
+          }}<span class="mono ml-auto"
+            >{{ s.Version }} · {{ s.Ports.join(" / ") }}</span
+          >
+        </button>
+      </div>
+      <div class="grid grid-cols-3 gap-2">
+        <button
+          class="outline"
+          @click="open('localhost')"
+          :disabled="!localReady"
+        >
+          localhost
+        </button>
+        <button class="outline" @click="open('www')">www</button>
+        <button class="outline" @click="terminal('')">Terminal</button>
+        <button v-for="i in [1, 6, 10]" class="outline" @click="change(i)">
+          {{ en ? english[i] : nav[i][0] }}
+        </button>
+      </div>
+    </div>
+    <aside v-show="!compact">
+      <div class="brand">
+        <span><Layers3 :size="22" /></span>DevStack
+      </div>
+      <small>{{ tr("KHÔNG GIAN LÀM VIỆC", "WORKSPACE") }}</small>
+      <button
+        v-for="([label, icon], i) in nav"
+        :key="i"
+        :class="{ active: i === page }"
+        @click="change(i)"
+      >
+        <component :is="icon" /> {{ en ? english[i] : label }}
+        <b v-if="i === 1">{{ projects.length }}</b>
+      </button>
+      <div class="grow"></div>
+      <button @click="open('root')">
+        <FolderOpen />{{ tr("Thư mục gốc", "Root folder") }}
+      </button>
+      <button @click="confirmAction('exit')">
+        <Power />{{ tr("Thoát ứng dụng", "Exit app") }}
+      </button>
+      <footer>
+        <i :class="{ on: data && !data.Error }"></i>
+        {{ data ? "Máy cục bộ" : "Đang kết nối" }} <span>0.9.3</span>
+      </footer>
+    </aside>
+    <main v-show="!compact">
+      <header>
+        <div class="flex items-center gap-2 text-slate-500 text-xs">
+          <Server /> Local <ChevronRight />
+          {{ en ? english[page] : nav[page][0] }}
+        </div>
+        <div class="flex items-center gap-2">
+          <button
+            class="icon"
+            title="Ngôn ngữ điều hướng · Navigation language"
+            @click="language"
+          >
+            {{ en ? "VI" : "EN" }}
+          </button>
+          <button class="icon" title="Sáng / tối" @click="theme">
+            <Sun v-if="dark" /><Moon v-else />
+          </button>
+          <button class="icon" title="Thu gọn" @click="resize(true)">
+            <Minimize2 />
+          </button>
+          <button
+            class="plain diagnose"
+            @click="act('Kiểm tra', 'doctor')"
+            :disabled="!!busy"
+          >
+            <Stethoscope />{{ tr("Chẩn đoán", "Diagnose") }}</button
+          ><button class="primary" @click="edit()" :disabled="!!busy || !data">
+            <Plus />{{ tr("Tạo dự án", "New project") }}
+          </button>
+        </div>
+      </header>
+      <section v-if="data">
+        <div class="heading">
+          <h1>{{ en ? english[page] : nav[page][0] }}</h1>
+          <span v-if="page === 0" class="sub"
+            >{{ running }} / {{ services.length }} dịch vụ đang chạy</span
+          >
+        </div>
+        <template v-if="page === 0">
+          <div class="hero">
+            <div class="relative z-10">
+              <div
+                class="flex gap-2 items-center text-xs text-emerald-200 font-semibold tracking-wider"
+              >
+                <Activity /> MÔI TRƯỜNG LOCAL
+              </div>
+              <h2>
+                {{
+                  running
+                    ? healthy === services.length
+                      ? "Đang hoạt động"
+                      : "Đang chạy một phần"
+                    : needsInstall
+                      ? "Cài đặt môi trường"
+                      : services.length
+                        ? "Sẵn sàng khởi động"
+                        : "Thiết lập lần đầu"
+                }}
+              </h2>
+              <div class="flex gap-2">
+                <button v-if="!services.length" class="mint" @click="change(4)">
+                  <Settings2 />Chọn dịch vụ
+                </button>
+                <button
+                  v-else
+                  class="mint"
+                  :disabled="!!busy || healthy === services.length"
+                  @click="startAll"
+                >
+                  <Download v-if="needsInstall" /><Play v-else />{{
+                    needsInstall
+                      ? tr("Cài và chạy tất cả", "Install and start all")
+                      : tr("Chạy tất cả", "Start all")
+                  }}
+                </button>
+                <button
+                  v-if="services.length"
+                  class="ghost"
+                  :disabled="!!busy || !running"
+                  @click="act('Đang dừng', 'stop')"
+                >
+                  <Square />{{ tr("Dừng", "Stop") }}
+                </button>
+                <button
+                  v-if="running"
+                  class="ghost"
+                  title="Khởi động lại tất cả"
+                  :disabled="!!busy"
+                  @click="act('Đang khởi động lại', 'restart')"
+                >
+                  <RotateCw />
+                </button>
+              </div>
+            </div>
+            <svg
+              viewBox="0 0 280 170"
+              class="art"
+              fill="none"
+              stroke-linejoin="round"
+            >
+              <defs>
+                <pattern
+                  id="grid"
+                  width="16"
+                  height="16"
+                  patternUnits="userSpaceOnUse"
+                >
+                  <circle cx="2" cy="2" r="1" fill="#92e7c8" opacity=".32" />
+                </pattern>
+              </defs>
+              <rect width="280" height="170" fill="url(#grid)" />
+              <g
+                v-for="v in [2, 1, 0]"
+                :key="v"
+                :transform="'translate(0 ' + v * 27 + ')'"
+                stroke="#83e8c7"
+                stroke-width="1.35"
+              >
+                <path
+                  d="M52 56L145 12L238 56V66L145 110L52 66Z"
+                  fill="#104541"
+                />
+                <path
+                  d="M52 56L145 12L238 56L145 100Z"
+                  :fill="v === 0 ? '#28645c' : '#1b504c'"
+                />
+                <path
+                  d="M145 100v10 M175 86l24 -11"
+                  stroke="#d2fff0"
+                  stroke-width="2"
+                />
+              </g>
+              <path
+                d="M130 48l-18 9 18 9m30-18 18 9-18 9m-9-24-12 30"
+                stroke="#baffde"
+                stroke-width="4"
+              />
+            </svg>
+          </div>
+          <div v-if="localhost" class="panel mt-4 py-3 px-4">
+            <div class="flex items-center flex-wrap gap-2">
+              <Globe2 class="text-teal-700" /><strong>Localhost</strong>
+              <span class="sub">PHP {{ localhost.Version }}</span>
+              <button class="plain ml-auto" @click="open('www')">
+                <FolderOpen />www
+              </button>
+              <button
+                class="outline"
+                v-if="data.Config.LocalTLS"
+                :title="localAddress(true)"
+                :disabled="!localReady"
+                @click="open('localtls')"
+              >
+                HTTPS
+              </button>
+              <button
+                class="primary"
+                :title="localAddress(false)"
+                :disabled="!localReady"
+                @click="open('localhost')"
+              >
+                Mở localhost<ArrowUpRight />
+              </button>
+            </div>
+            <div class="sub mt-2">
+              {{ localAddress(false) }} ·
+              {{
+                localReady
+                  ? "Đặt tệp PHP trực tiếp trong www."
+                  : "Chạy PHP và Caddy để mở trang, không cần tạo dự án."
+              }}
+            </div>
+            <div
+              v-if="!data.Config.MySQL"
+              class="flex items-center flex-wrap gap-2 mt-2"
+            >
+              <span class="sub">MySQL đang tắt trong cấu hình.</span>
+              <button
+                class="outline ml-auto"
+                :disabled="!!running || !!busy"
+                @click="act('Bật MySQL', 'mysql', mysqlChoice)"
+              >
+                Bật MySQL {{ mysqlChoice }}
+              </button>
+              <button class="plain" @click="change(4)">Cài đặt</button>
+            </div>
+          </div>
+          <h3>
+            Dịch vụ <span class="count">{{ services.length }}</span>
+          </h3>
+          <div class="panel">
+            <div v-if="!services.length" class="empty">
+              <Box />Bật localhost hoặc MySQL trong Cài đặt.
+            </div>
+            <div class="service" v-for="s in services" :key="s.ID">
+              <div class="flex gap-3 items-center min-w-0">
+                <div :class="'tile ' + s.Kind">
+                  {{
+                    s.Kind === "node"
+                      ? "JS"
+                      : s.Kind === "php"
+                        ? "php"
+                        : s.Kind === "mysql"
+                          ? "my"
+                          : s.Kind.slice(0, 2).toUpperCase()
+                  }}
+                </div>
+                <div class="min-w-0">
+                  <strong class="block truncate" :title="s.ID">{{
+                    s.ID === "php"
+                      ? "PHP · localhost"
+                      : s.ID === "caddy"
+                        ? "Caddy"
+                        : s.ID === "mysql"
+                          ? "MySQL"
+                          : s.ID
+                  }}</strong>
+                  <div class="sub">{{ s.Version }}</div>
+                </div>
+              </div>
+              <span class="mono">{{ s.Ports.join(" / ") }}</span>
+              <span
+                :class="'badge ' + s.State"
+                :title="s.Detail || 'PID ' + s.PID"
+                ><i></i>{{ labels[s.State] }}</span
+              >
+              <div class="flex justify-end gap-1">
+                <button class="icon" title="Xem log" @click="showLog(s.ID)">
+                  <ScrollText />
+                </button>
+                <button
+                  v-if="s.State === 'missing'"
+                  class="icon"
+                  title="Mở kho gói"
+                  @click="change(2)"
+                >
+                  <Download />
+                </button>
+                <button
+                  v-else
+                  class="icon"
+                  :disabled="!!busy"
+                  :title="s.PID ? 'Dừng' : 'Chạy'"
+                  @click="act(s.ID, s.PID ? 'stop' : 'start', s.ID)"
+                >
+                  <Square v-if="s.PID" /><Play v-else />
+                </button>
+                <button
+                  class="icon"
+                  title="Khởi động lại"
+                  :disabled="!s.PID || !!busy"
+                  @click="act(s.ID, 'restart', s.ID)"
+                >
+                  <RotateCw />
+                </button>
+              </div>
+            </div>
+          </div>
+          <h3>Hoạt động gần đây</h3>
+          <div class="panel">
+            <div v-if="!data.Events" class="empty">Chưa có hoạt động</div>
+            <div
+              v-for="(v, i) in data.Events?.slice(0, 5)"
+              :key="i"
+              class="row"
+            >
+              <span class="mono">{{ v.Time }}</span
+              ><strong>{{ v.Service }}</strong
+              ><span class="truncate" :title="v.Message">{{ v.Message }}</span>
+            </div>
+          </div>
+        </template>
+        <template v-if="page === 1">
+          <p>
+            Thêm hoặc sửa dự án trong <code>www</code> ngay khi dịch vụ đang
+            chạy. Máy chủ web có thể ngắt trong giây lát.
+          </p>
+          <div class="panel px-4 py-3 mb-4">
+            <div class="flex items-center justify-between">
+              <strong>Phát hiện trong www · {{ candidates.length }}</strong>
+              <button
+                class="outline"
+                @click="scan"
+                :disabled="scanning || !!busy"
+              >
+                <RotateCw :class="{ 'animate-spin': scanning }" />Quét lại
+              </button>
+            </div>
+            <div
+              v-for="p in candidates"
+              :key="p.Name"
+              class="flex gap-2 items-center mt-2"
+            >
+              <span class="badge">{{
+                p.Runtime === "php" ? "PHP" : "Node.js"
+              }}</span
+              ><code>{{ p.Domain }}</code>
+              <button
+                class="plain ml-auto"
+                @click="adopt(p)"
+                :disabled="!!busy"
+              >
+                Xem và thêm <ChevronRight />
+              </button>
+            </div>
+            <div class="sub mt-2" v-if="!candidates.length">
+              Tự nhận thư mục web public, web, htdocs và dự án Node có server.js
+              hoặc script dev/start.
+            </div>
+          </div>
+          <div v-if="!projects.length" class="panel empty">
+            Chưa có dự án. Nhấn “Tạo dự án” để bắt đầu.
+          </div>
+          <input
+            v-if="projects.length"
+            class="mb-3"
+            v-model="filter"
+            placeholder="Tìm tên dự án, tên miền, framework…"
+          />
+          <div v-if="projects.length && !found.length" class="empty">
+            Không tìm thấy dự án
+          </div>
+          <div class="grid grid-cols-2 gap-4 projectGrid">
+            <article class="panel" v-for="p in found" :key="p.Name">
+              <div class="flex items-center justify-between">
+                <div class="flex gap-2 items-center min-w-0">
+                  <button class="icon" title="Ghim dự án" @click="star(p.Name)">
+                    <Star
+                      :fill="favorites.includes(p.Name) ? '#f7bc54' : 'none'"
+                    /></button
+                  ><strong class="truncate text-base">{{ p.Name }}</strong>
+                </div>
+                <button class="icon" title="Chỉnh sửa" @click="edit(p)">
+                  <Pencil />
+                </button>
+              </div>
+              <button class="link" @click="open('url:' + p.Name)">
+                {{ url(p) }}<ArrowUpRight />
+              </button>
+              <div class="flex items-center gap-3">
+                <span class="badge">{{
+                  p.Runtime === "node" ? "Node " + p.Node : "PHP " + p.PHP
+                }}</span
+                ><span class="mono">:{{ p.Port }}</span
+                ><button
+                  class="icon ml-auto"
+                  title="Mở Terminal"
+                  @click="terminal(p.Name)"
+                >
+                  <SquareTerminal /></button
+                ><button
+                  class="icon"
+                  title="Cơ sở dữ liệu"
+                  @click="openDB(p.Database)"
+                >
+                  <Database /></button
+                ><button
+                  class="icon"
+                  title="Thư mục dự án"
+                  @click="open('dir:' + p.Name)"
+                >
+                  <FolderOpen />
+                </button>
+              </div>
+              <div class="flex gap-2 items-center mt-3 flex-wrap">
+                <span class="sub grow">{{ data.Frameworks?.[p.Name] }}</span>
+                <button class="outline" @click="open('code:' + p.Name)">
+                  VS Code
+                </button>
+                <button
+                  class="outline"
+                  :disabled="!!busy"
+                  @click="
+                    processFor(p)?.State === 'missing'
+                      ? change(2)
+                      : act(
+                          p.Name,
+                          processFor(p)?.PID ? 'stop' : 'start',
+                          processFor(p)?.ID || '',
+                        )
+                  "
+                >
+                  {{
+                    processFor(p)?.PID
+                      ? "Dừng"
+                      : processFor(p)?.State === "missing"
+                        ? "Cài gói"
+                        : "Chạy"
+                  }}
+                </button>
+              </div>
+            </article>
+          </div>
+          <h3>Tên miền cục bộ</h3>
+          <div class="panel pad">
+            <p>
+              Với tên miền .test, xem trước thay đổi rồi chạy
+              <code>.\ds.exe hosts apply</code> trong PowerShell quản trị tại
+              thư mục DevStack. Có thể dùng .localhost trên trình duyệt hỗ trợ.
+            </p>
+            <pre>{{
+              projects.map((p) => "127.0.0.1  " + p.Domain).join("\n")
+            }}</pre>
+            <button
+              class="outline"
+              :disabled="!projects.length || !!busy"
+              @click="confirmAction('hosts-apply')"
+            >
+              Đồng bộ hosts · quyền quản trị
+            </button>
+          </div>
+        </template>
+        <template v-if="page === 2">
+          <p>
+            Các gói Windows x64 được kiểm tra SHA-256 trước khi giải nén. Mỗi
+            phiên bản nằm trong thư mục riêng.
+          </p>
+          <template
+            v-for="k in [
+              'node',
+              'pnpm',
+              'yarn',
+              'php',
+              'composer',
+              'git',
+              'mysql',
+              'heidi',
+              'caddy',
+              'nginx',
+              'apache',
+              'mariadb',
+              'postgres',
+              'redis',
+              'mongodb',
+              'mongosh',
+              'mongotools',
+            ]"
+            :key="k"
+          >
+            <h3>
+              {{ titles[k] }}
+            </h3>
+            <div class="panel">
+              <div class="row" v-for="p in versions(k)" :key="p.Version">
+                <Box /><strong>{{ p.Version }}</strong
+                ><span class="sub">{{
+                  p.URL ? "Windows x64" : "Gói cục bộ"
+                }}</span
+                ><span
+                  v-if="p.Installed"
+                  class="ml-auto flex gap-2 text-teal-700"
+                  ><Check />Đã cài</span
+                ><button
+                  v-else
+                  class="outline ml-auto"
+                  :disabled="!!busy"
+                  @click="
+                    act(
+                      'Đang cài ' + p.Kind + ' ' + p.Version,
+                      'install',
+                      p.Kind + '@' + p.Version,
+                    )
+                  "
+                >
+                  <Download />Cài đặt
+                </button>
+              </div>
+            </div>
+          </template>
+        </template>
+        <template v-if="page === 3">
+          <div class="flex gap-2 items-center mb-4">
+            <Terminal /><select
+              class="w-60"
+              v-model="selected"
+              @change="showLog(selected)"
+            >
+              <option
+                v-for="id in new Set([
+                  'caddy',
+                  'mysql',
+                  ...services.map((s) => s.ID),
+                ])"
+                :key="id"
+              >
+                {{ id }}
+              </option></select
+            ><span class="sub ml-auto">Tự cập nhật mỗi 2,2 giây</span>
+          </div>
+          <pre class="logs" ref="logBox">{{ log || "Đang đọc…" }}</pre>
+        </template>
+        <template v-if="page === 4">
+          <form
+            class="panel pad"
+            @submit.prevent="
+              act('Lưu cài đặt', 'settings', JSON.stringify(prefs))
+            "
+          >
+            <div class="grid grid-cols-2 gap-4">
+              <label
+                >HTTP<input
+                  type="number"
+                  v-model.number="prefs.HTTP"
+                  min="1"
+                  max="65535"
+                  required /></label
+              ><label
+                >HTTPS<input
+                  type="number"
+                  v-model.number="prefs.HTTPS"
+                  min="1"
+                  max="65535"
+                  required
+              /></label>
+              <label
+                >Caddy<select v-model="prefs.Caddy">
+                  <option
+                    v-for="p in versions('caddy')"
+                    :key="p.Version"
+                    :value="p.Version"
+                  >
+                    {{ p.Version }}{{ p.Installed ? "" : " · chưa cài" }}
+                  </option>
+                </select></label
+              >
+              <label
+                >Cổng MySQL<input
+                  type="number"
+                  v-model.number="prefs.DBPort"
+                  min="1"
+                  max="65535"
+                  required
+              /></label>
+              <label
+                >MySQL<select v-model="prefs.MySQL">
+                  <option value="">Tắt</option>
+                  <option
+                    v-for="p in versions('mysql')"
+                    :key="p.Version"
+                    :value="p.Version"
+                  >
+                    {{ p.Version }}{{ p.Installed ? "" : " · chưa cài" }}
+                  </option>
+                </select></label
+              >
+              <label
+                >Localhost<select v-model="prefs.LocalMode">
+                  <option value="auto">Tự động khi chưa có dự án</option>
+                  <option value="always">Luôn bật cùng các dự án</option>
+                  <option value="off">Tắt</option>
+                </select></label
+              >
+              <label
+                >PHP cho localhost<select v-model="prefs.LocalPHP">
+                  <option
+                    v-for="k in versions('php')"
+                    :key="k.Version"
+                    :value="k.Version"
+                  >
+                    {{ k.Version }}{{ k.Installed ? "" : " · chưa cài" }}
+                  </option>
+                </select></label
+              >
+              <label
+                >Cổng PHP FastCGI<input
+                  type="number"
+                  required
+                  min="1"
+                  max="65535"
+                  v-model.number="prefs.PHPPort"
+              /></label>
+              <label class="flex gap-2 items-center"
+                ><input type="checkbox" v-model="prefs.LocalTLS" />Bật HTTPS cho
+                localhost</label
+              >
+              <div class="flex items-end justify-end col-span-2">
+                <button class="primary" :disabled="!!busy || !!running">
+                  <Check />Lưu cài đặt
+                </button>
+              </div>
+            </div>
+            <p class="mt-5 mb-0">
+              Dừng tất cả dịch vụ trước khi lưu. Mỗi bản MySQL dùng dữ liệu
+              riêng. Mật khẩu root nằm trong
+              data/mysql-&lt;version&gt;.password.
+            </p>
+          </form>
+          <MySQLAccess
+            v-if="data.Config.MySQL"
+            :version="data.Config.MySQL"
+            :port="data.Config.DBPort"
+            :online="
+              services.some(
+                (s) => s.ID === 'mysql' && s.State === 'running' && !s.Detail,
+              )
+            "
+          />
+          <label v-if="data.Config.MySQL" class="mt-4"
+            ><input
+              type="checkbox"
+              :checked="data.AutoMySQL"
+              :disabled="!!busy"
+              @change="
+                act(
+                  'Khởi động MySQL cùng DevStack',
+                  'mysql-auto',
+                  data.AutoMySQL ? 'off' : 'on',
+                )
+              "
+            />
+            Khởi động MySQL khi mở DevStack</label
+          >
+          <h3><ShieldCheck /> HTTPS cục bộ</h3>
+          <div class="panel pad">
+            <p>
+              Khởi động dự án HTTPS để tạo CA. Chỉ tin cậy khi bạn kiểm soát thư
+              mục này. Thao tác áp dụng cho tài khoản Windows hiện tại.
+            </p>
+            <div class="flex gap-2">
+              <button class="outline" @click="confirmAction('trust')">
+                Tin cậy CA</button
+              ><button class="plain" @click="confirmAction('untrust')">
+                Gỡ CA
+              </button>
+            </div>
+          </div>
+          <h3>Vị trí dữ liệu</h3>
+          <code>{{ data.Home }}</code>
+        </template>
+        <div v-show="page === 5">
+          <Console
+            :active="page === 5"
+            :projects="projects.map((p) => p.Name)"
+            :launch="launch"
+          />
+        </div>
+        <Management
+          v-if="page >= 7"
+          :key="page"
+          :page="page"
+          :data="data"
+          :running="running"
+          :busy="busy"
+          :act="act"
+          @nav="change"
+          @log="showLog"
+        />
+        <Databases
+          v-if="page === 6"
+          :initial="dbLaunch.name"
+          :online="
+            services.some(
+              (s) => s.ID === 'mysql' && s.State === 'running' && !s.Detail,
+            )
+          "
+          :install-heidi="installHeidi"
+          :mysql-version="data.Config.MySQL"
+          :mysql-port="data.Config.DBPort"
+          :heidi="packages.some((p) => p.Kind === 'heidi' && p.Installed)"
+          @packages="change(2)"
+          @services="change(0)"
+        />
+      </section>
+      <div v-else class="empty">
+        <LoaderCircle class="animate-spin" />Đang kết nối bộ quản lý…
+      </div>
+    </main>
+    <div class="shade" v-if="popup || detail">
+      <form v-if="popup" @submit.prevent="save" class="modal">
+        <div class="heading">
+          <h2>{{ editing ? "Cấu hình dự án" : "Tạo dự án" }}</h2>
+          <button type="button" class="icon" @click="popup = false">
+            <X />
+          </button>
+        </div>
+        <label v-if="!editing && !importing"
+          >Mẫu tạo nhanh<select v-model="kind" @change="choose">
+            <option v-for="[id, title] in templates" :key="id" :value="id">
+              {{ title }}
+            </option>
+          </select></label
+        >
+        <p v-if="importing">
+          Kiểm tra mã nguồn và script trước khi thêm. DevStack chỉ ghi
+          devstack.yaml.
+        </p>
+        <p v-if="useTemplate">
+          Cần mạng và
+          {{
+            form.Runtime === "php" ? "PHP cùng Composer" : "Node.js cùng npm"
+          }}. Khi tạo, trình quản lý gói sẽ tải và chạy các script cài đặt của
+          mẫu.
+        </p>
+        <label
+          >Tên thư mục trong www<input
+            autofocus
+            required
+            pattern="[a-z0-9][a-z0-9\-]*"
+            maxlength="62"
+            v-model="form.Name"
+            :disabled="editing || importing"
+            placeholder="shop"
+        /></label>
+        <label
+          >Tên miền<input
+            v-model="form.Domain"
+            :placeholder="(form.Name || 'shop') + '.test'"
+        /></label>
+        <div class="grid grid-cols-2 gap-4">
+          <label
+            >Máy chủ<select
+              v-model="form.Runtime"
+              :disabled="!editing && !importing"
+            >
+              <option value="php">PHP</option>
+              <option value="node">Node.js</option>
+            </select></label
+          >
+          <label
+            >Node.js<select v-model="form.Node">
+              <option value="">
+                {{ form.Runtime === "node" ? "24.24.0" : "Theo mặc định" }}
+              </option>
+              <option
+                v-for="k in versions('node')"
+                :key="k.Version"
+                :value="k.Version"
+              >
+                {{ k.Version }}{{ k.Installed ? "" : " · chưa cài" }}
+              </option>
+            </select></label
+          >
+          <label v-if="form.Runtime !== 'node'"
+            >PHP<select v-model="form.PHP">
+              <option
+                v-for="k in versions('php')"
+                :key="k.Version"
+                :value="k.Version"
+              >
+                {{ k.Version }}{{ k.Installed ? "" : " · chưa cài" }}
+              </option>
+            </select></label
+          ><label v-if="form.Runtime !== 'node'"
+            >Thư mục web<select v-model="form.Root" :disabled="useTemplate">
+              <option>public</option>
+              <option>web</option>
+              <option>htdocs</option>
+            </select></label
+          >
+        </div>
+        <label v-if="form.Runtime === 'node' && !useTemplate"
+          >Script npm · bỏ trống để chạy server.js<input
+            v-model="form.Script"
+            placeholder="dev"
+        /></label>
+        <label
+          >Database liên kết · tùy chọn<input
+            v-model="form.Database"
+            placeholder="shop_db"
+        /></label>
+        <label
+          >Cổng dịch vụ · 0 để tự chọn khi tạo<input
+            type="number"
+            :min="editing ? 1 : 0"
+            max="65535"
+            required
+            v-model.number="form.Port"
+        /></label>
+        <label class="flex gap-2 items-center"
+          ><input type="checkbox" v-model="form.HTTPS" />Bật HTTPS nội bộ</label
+        >
+        <label class="flex gap-2 items-center"
+          ><input type="checkbox" v-model="form.Alias" />Chuyển localhost/{{
+            form.Name || "tên-dự-án"
+          }}
+          sang tên miền dự án</label
+        >
+        <p>
+          Dùng .test với file hosts hoặc .localhost. Với Node.js, chỉ chạy mã
+          tin cậy và dùng HOST=127.0.0.1, PORT theo môi trường.
+        </p>
+        <p v-if="failure" class="result warn mb-3">{{ failure }}</p>
+        <button class="primary w-full" :disabled="!!busy">
+          {{
+            busy ||
+            (editing ? "Lưu thay đổi" : importing ? "Thêm dự án" : "Tạo dự án")
+          }}
+        </button>
+      </form>
+      <div v-else class="modal">
+        <h2>Xác nhận</h2>
+        <p class="mt-4">{{ detail }}</p>
+        <div class="flex justify-end gap-2">
+          <button class="plain" @click="detail = ''">Hủy</button
+          ><button class="primary" @click="agree">Đồng ý</button>
+        </div>
+      </div>
+    </div>
+    <div
+      class="toast"
+      v-if="busy || failure || notice"
+      :class="{ error: failure }"
+    >
+      <LoaderCircle v-if="busy" class="animate-spin" /><CircleAlert
+        v-else-if="failure"
+      /><Check v-else /><span>{{ busy || failure || notice }}</span
+      ><button
+        v-if="!busy"
+        @click="
+          failure = '';
+          notice = '';
+        "
+      >
+        <X />
+      </button>
+    </div>
+  </div>
+</template>

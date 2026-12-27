@@ -1,0 +1,128 @@
+[
+  {
+    "kind": "php",
+    "version": "8.2.37",
+    "url": "https://downloads.php.net/~windows/releases/php-8.2.37-nts-Win32-vs16-x64.zip",
+    "sha": "bd1a97d7330c7d4561a20cd632b8b52241570d63e191015451549062f724d4e7"
+  },
+  {
+    "kind": "php",
+    "version": "8.3.38",
+    "url": "https://downloads.php.net/~windows/releases/php-8.3.38-nts-Win32-vs16-x64.zip",
+    "sha": "609140c75d5a7af995ab350be3f5a0013940b9c36bfb5d7396ce11c94a50ca03"
+  },
+  {
+    "kind": "php",
+    "version": "8.4.29",
+    "url": "https://downloads.php.net/~windows/releases/php-8.4.29-nts-Win32-vs17-x64.zip",
+    "sha": "ed349675f2a8d34dd19867285465ee594e24157c4969c1fe7538366892f0eaa6"
+  },
+  {
+    "kind": "php",
+    "version": "8.5.14",
+    "url": "https://downloads.php.net/~windows/releases/php-8.5.14-nts-Win32-vs17-x64.zip",
+    "sha": "4cebe0d74f4945e2713062466d5d7cd32c50868ea38bc5606fe95360d582d8ae"
+  },
+  {
+    "kind": "caddy",
+    "version": "2.11.9",
+    "url": "https://github.com/caddyserver/caddy/releases/download/v2.11.9/caddy_2.11.9_windows_amd64.zip",
+    "sha": "ad93112d335ee687100c4c9f11bced16ca590377976b7fe7883882b9e797e472"
+  },
+  {
+    "kind": "mysql",
+    "version": "8.4.13.1",
+    "url": "https://cdn.mysql.com/Downloads/MySQL-8.4/mysql-8.4.13.1-winx64.zip",
+    "sha": "b96b13299bd0e74deaf543ae77d7aea5dac57bfae24ae30902d8899912a43382"
+  },
+  {
+    "kind": "node",
+    "version": "22.24.0",
+    "url": "https://nodejs.org/dist/v22.24.0/node-v22.24.0-win-x64.zip",
+    "sha": "4263b6f719b291ceec663d4416100e745429f3981e76eb97d362409e635e3366"
+  },
+  {
+    "kind": "node",
+    "version": "24.24.0",
+    "url": "https://nodejs.org/dist/v24.24.0/node-v24.24.0-win-x64.zip",
+    "sha": "97cde0e6f2bfc44422cdb37ea507ca06f257b8bd70852ee532d44684e46561fc"
+  },
+  {
+    "kind": "git",
+    "version": "2.56.1.2",
+    "url": "https://github.com/git-for-windows/git/releases/download/v2.56.1.windows.2/MinGit-2.56.1.2-64-bit.zip",
+    "sha": "e9a9cad9be796c049d2bf709aadb728d85615011675b8e0c67548bda66f30d28"
+  },
+  {
+    "kind": "heidi",
+    "version": "12.23",
+    "url": "https://github.com/HeidiSQL/HeidiSQL/releases/download/v12.23/HeidiSQL_12.23_64_Portable.zip",
+    "sha": "15f4967e4db2bfdc35542fb60e65b9766e588097b800776476755752363f413e"
+  },
+  {
+    "kind": "composer",
+    "version": "2.11.4",
+    "url": "https://getcomposer.org/download/2.11.4/composer.phar",
+    "sha": "564e8ef1c09f08d3e3244b652e61379ee5153a8ea014debce0490ac9f81ec8de"
+  },
+  {
+    "kind": "pnpm",
+    "version": "10.28.2",
+    "url": "https://registry.npmjs.org/pnpm/-/pnpm-10.28.2.tgz",
+    "sha": "afa99b0b4b3d11c1dad2b472f9318ae2c78673829749ded527f89f09071479a7"
+  },
+  {
+    "kind": "yarn",
+    "version": "4.19.0",
+    "url": "https://registry.npmjs.org/@yarnpkg/cli-dist/-/cli-dist-4.19.0.tgz",
+    "sha": "96a5c3ec72472c44e16042caded154ad4c5cf267ab42ed337a9aa1f501a4f735"
+  },
+  {
+    "kind": "apache",
+    "version": "2.4.72",
+    "url": "https://www.apachelounge.com/download/VS18/binaries/httpd-2.4.72-261209-Win64-VS18.zip",
+    "sha": "12940ba85884332b3cbf6c0e3b03dd74819087df6bc42032b4105b7d847c61a2"
+  },
+  {
+    "kind": "redis",
+    "version": "8.12.2",
+    "url": "https://github.com/redis-windows/redis-windows/releases/download/8.12.2/Redis-8.12.2-Windows-x64-msys2.zip",
+    "sha": "885bbe7c561448d65b7330a74b173a215a9003ef6299eaf765d6e0f9f775c16a"
+  },
+  {
+    "kind": "nginx",
+    "version": "1.30.9",
+    "url": "https://nginx.org/download/nginx-1.30.9.zip",
+    "sha": "db2abd0f1a9fcee92a07ecaeb929a721fe40efe1171ea8cecb3317297791559a"
+  },
+  {
+    "kind": "mongosh",
+    "version": "2.5.8",
+    "url": "https://downloads.mongodb.com/compass/mongosh-2.5.8-win32-x64.zip",
+    "sha": "d3e03e92013f03b16a1c4c4917d9396807f6c459aef635ffd358722ef94e83f3"
+  },
+  {
+    "kind": "mongotools",
+    "version": "100.13.0",
+    "url": "https://fastdl.mongodb.org/tools/db/mongodb-database-tools-windows-x86_64-100.13.0.zip",
+    "sha": "304735512a26efcfe818d78c082ca33f41ace11129f6f6a3e6966c0f1e13be0b"
+  },
+  {
+    "kind": "postgres",
+    "version": "17.9",
+    "url": "https://get.enterprisedb.com/postgresql/postgresql-17.9-1-windows-x64-binaries.zip",
+    "sha": "e4b31879202d87894375eee6cfc88adf5afbb030687a3674361d78e427357f24"
+  },
+  {
+    "kind": "mariadb",
+    "version": "11.4.12",
+    "url": "https://archive.mariadb.org/mariadb-11.4.12/winx64-packages/mariadb-11.4.12-winx64.zip",
+    "sha": "4db7f8003d4a64ac8042b771c6d34ed04c7ffae8cf52775275b72f2bd4dd17a9"
+  },
+  {
+    "kind": "mongodb",
+    "version": "8.0.25",
+    "url": "https://fastdl.mongodb.org/windows/mongodb-windows-x86_64-8.0.25.zip",
+    "sha": "967030dba26ecc03cf32a6aad664d2cd1222e13934661b2c22e94e007f4edacb"
+  }
+]
