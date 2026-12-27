@@ -12,6 +12,10 @@ jobs:
   build:
     runs-on: windows-latest
     timeout-minutes: 35
+    outputs:
+      artifact: ${{ steps.zip.outputs.artifact-id }}
+      digest: ${{ steps.zip.outputs.artifact-digest }}
+      version: ${{ steps.version.outputs.version }}
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-go@v6
@@ -25,8 +29,42 @@ jobs:
       - name: Test and build
         shell: pwsh
         run: ./build.ps1
+      - name: Verify CLI version
+        id: version
+        shell: pwsh
+        run: |
+          $version = (Get-Content VERSION -Raw).Trim()
+          $cli = & ./release/DevStack/ds.exe version
+          if ($LASTEXITCODE -or "$cli".Trim() -ne $version.Split('-')[0]) {
+            throw 'ds.exe version does not match VERSION'
+          }
+          "version=$version" >> $env:GITHUB_OUTPUT
       - uses: actions/upload-artifact@v6
+        id: zip
         with:
           name: DevStack-windows-x64
           path: release/DevStack/
           if-no-files-found: error
+          overwrite: true
+
+  release:
+    needs: build
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    concurrency: release-${{ needs.build.outputs.version }}
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Publish a new version to GitHub Releases
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          ARTIFACT_ID: ${{ needs.build.outputs.artifact }}
+          ARTIFACT_DIGEST: ${{ needs.build.outputs.digest }}
+        run: ./.github/scripts/Publish.ps1

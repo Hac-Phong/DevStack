@@ -1,5 +1,6 @@
 $ErrorActionPreference = 'Stop'
 Set-Location $PSScriptRoot
+& "$PSScriptRoot/scripts/Sync-Version.ps1"
 function Invoke-Checked {
     param([string]$Program, [string[]]$Arguments)
     & $Program @Arguments

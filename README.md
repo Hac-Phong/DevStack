@@ -272,6 +272,12 @@ Kết nối 127.0.0.1, cổng mặc định 3306. Mật khẩu root ngẫu nhiê
 
 - Để kiểm tra mật khẩu trống chỉ trong thư mục tạm, chạy `.\Test-DevStack.ps1 -WithMySQL -TestEmptyLocalPassword` trên máy thử riêng. Bài thử tắt mật khẩu root tạm thời rồi tạo lại mật khẩu. Các mẫu tải từ Internet phụ thuộc kho gói và môi trường Windows, chưa thử toàn bộ trên máy đích.
 
+## Phát hành trên GitHub
+
+Đổi `VERSION` ở thư mục gốc thành phiên bản cao hơn, ví dụ `0.9.4-beta`, `0.9.4-rc.1` hoặc `0.9.4`, rồi đẩy thay đổi lên `main`. Không thêm chữ `v` và không cần tạo tag. Khi chạy `build.ps1`, script đồng bộ phiên bản trong mã nguồn, giao diện, manifest và tiêu đề README. Có thể chạy riêng `./scripts/Sync-Version.ps1` trước khi commit để lưu các thay đổi này.
+
+Sau khi kiểm thử và build thành công, GitHub Actions tự tạo tag trỏ đến commit đã build và đưa ZIP Windows x64 cùng mã SHA-256 lên Releases. Phiên bản có hậu tố như `-beta` là Pre-release. Phiên bản bằng hoặc thấp hơn bản đã phát hành được bỏ qua. Các nhánh khác chỉ tạo bản build. Nếu bước phát hành lỗi, có thể chạy lại trong Actions trên `main`.
+
 ## Bản đồ mã nguồn
 
 | Thành phần | Vị trí |
