@@ -7,8 +7,9 @@ import (
 	"os/exec"
 )
 
-func hide(c *exec.Cmd)  {}
-func hostsPath() string { return "/etc/hosts" }
+func diskAvailable(dir string) (uint64, error) { return 0, errors.New("Windows only") }
+func hide(c *exec.Cmd)                         {}
+func hostsPath() string                        { return "/etc/hosts" }
 func Trust(home string, remove bool) error {
 	return errors.New("Chỉ hỗ trợ cài chứng chỉ tự động trên Windows")
 }

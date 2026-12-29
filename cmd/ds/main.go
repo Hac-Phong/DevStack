@@ -9,7 +9,7 @@ import (
 	"strings"
 )
 
-const help = `DevStack 0.9.3 beta · Windows x64
+const help = `DevStack 0.9.4 beta · Windows x64
  ds project <name> | ds run <name> <php|node|npm|composer|git> [args]
  ds engine mariadb|postgres|redis|mongodb <version> <port> | ds engine redis off
  ds engine apache|nginx <version> | ds engine caddy
@@ -39,6 +39,7 @@ const help = `DevStack 0.9.3 beta · Windows x64
  ds trust | ds untrust               CA cục bộ của tài khoản hiện tại
  ds start|stop|restart [php|php-shop|caddy|mysql]
  ds status | ds doctor | ds logs php-shop
+ ds health | ds report
  ds shutdown                         Dừng dịch vụ và bộ quản lý
  ds --json status
 `
@@ -105,7 +106,7 @@ func main() {
 			r.Text, err = stack.ExtraAction(home, args[1], args[2], n, "")
 		}
 	case "version":
-		r.Text = "0.9.3"
+		r.Text = "0.9.4"
 	case "db":
 		req := stack.DBRequest{Action: "schemas"}
 		if len(args) > 1 {
@@ -186,10 +187,14 @@ func main() {
 	} else if r.Error != "" {
 		fmt.Fprintln(os.Stderr, "DevStack:", r.Error)
 	} else {
-		if r.Text != "" {
+		if r.Text != "" && args[0] != "health" {
 			fmt.Println(r.Text)
 		}
 		switch args[0] {
+		case "health":
+			for _, c := range r.Checks {
+				fmt.Printf("%-8s %s %s %s · %s\n", c.Status, c.Kind, c.Version, c.Service, c.Detail)
+			}
 		case "packages":
 			for _, p := range r.Packages {
 				fmt.Printf("%-23s installed=%t\n", p.ID(), p.Installed)

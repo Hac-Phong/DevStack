@@ -1,6 +1,7 @@
 package stack
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -178,6 +179,23 @@ func (e *Engine) caddyfile(c Config) string {
 	}
 	return b.String()
 }
+func serviceEnvironment(home string) []string {
+	tmp := filepath.Join(home, "tmp")
+	return append(os.Environ(), "TMPDIR="+tmp, "TEMP="+tmp, "TMP="+tmp, "PHP_FCGI_MAX_REQUESTS=0",
+		"XDG_CONFIG_HOME="+filepath.Join(home, "run"), "XDG_DATA_HOME="+filepath.Join(home, "data"))
+}
+
+func phpEnvironment(home, dir string) []string {
+	return append(serviceEnvironment(home), "PATH="+dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+}
+
+func phpProject(id string) string {
+	if id == "php" {
+		return ""
+	}
+	return strings.TrimPrefix(id, "php-")
+}
+
 func (e *Engine) prepare(s Service, c Config, exe string, log io.Writer) ([]string, error) {
 	switch s.Kind {
 	case "apache", "nginx":
@@ -211,10 +229,7 @@ func (e *Engine) prepare(s Service, c Config, exe string, log io.Writer) ([]stri
 	case "php":
 		args := []string{"-b", addr(s.Ports[0])}
 		if runtime.GOOS == "windows" {
-			name := strings.TrimPrefix(s.ID, "php-")
-			if s.ID == "php" {
-				name = ""
-			}
+			name := phpProject(s.ID)
 			file, err := phpConfig(e.home, filepath.Dir(exe), name)
 			if err != nil {
 				return nil, err
@@ -226,6 +241,10 @@ func (e *Engine) prepare(s Service, c Config, exe string, log io.Writer) ([]stri
 			file = e.path("run", s.ID+".ini")
 			if err = writeFile(file, b); err != nil {
 				return nil, err
+			}
+			if code, detail := phpProbe(context.Background(), e.home, filepath.Dir(exe), file); code != "modules" {
+				fmt.Fprintln(log, "PHP preflight error:", detail)
+				return nil, fmt.Errorf("PHP %s · %s", s.Version, detail)
 			}
 			args = append(args, "-c", file)
 		}
@@ -287,14 +306,16 @@ func (e *Engine) launch(s Service, c Config) error {
 		return fmt.Errorf("Cần cài %s@%s", s.Kind, s.Version)
 	}
 	file := e.log(s.ID)
-	if st, err := os.Stat(file); err == nil && st.Size() > 8<<20 {
-		_ = os.Rename(file, file+".old")
-	}
-	log, err := os.OpenFile(file, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0600)
+	log, err := openServiceLog(file)
 	if err != nil {
 		return err
 	}
-	defer log.Close()
+	owned := true
+	defer func() {
+		if owned {
+			log.file.Close()
+		}
+	}()
 	fmt.Fprintln(log, time.Now().Format(time.RFC3339), "Starting", s.ID, s.Version)
 	args, err := e.prepare(s, c, exe, log)
 	if err != nil {
@@ -303,6 +324,7 @@ func (e *Engine) launch(s Service, c Config) error {
 	cmd := exec.Command(exe, args...)
 	cmd.Stdout = log
 	cmd.Stderr = log
+	cmd.WaitDelay = 2 * time.Second
 	cmd.Dir = e.home
 	if s.Kind == "redis" {
 		cmd.Dir = e.dataDir(s)
@@ -312,9 +334,10 @@ func (e *Engine) launch(s Service, c Config) error {
 		prepareTree(cmd)
 	}
 	hide(cmd)
-	cmd.Env = append(os.Environ(), "TMPDIR="+e.path("tmp"), "TEMP="+e.path("tmp"), "TMP="+e.path("tmp"), "PHP_FCGI_MAX_REQUESTS=0", "XDG_CONFIG_HOME="+e.path("run"), "XDG_DATA_HOME="+e.path("data"))
 	if s.Kind == "php" {
-		cmd.Env = append(cmd.Env, "PATH="+filepath.Dir(exe)+string(os.PathListSeparator)+os.Getenv("PATH"))
+		cmd.Env = phpEnvironment(e.home, filepath.Dir(exe))
+	} else {
+		cmd.Env = serviceEnvironment(e.home)
 	}
 	if s.Kind == "node" {
 		cmd.Dir = e.path("www", strings.TrimPrefix(s.ID, "node-"))
@@ -322,6 +345,9 @@ func (e *Engine) launch(s Service, c Config) error {
 		prepareTree(cmd)
 	}
 	if err = cmd.Start(); err != nil {
+		if _, detail := diagnose(err.Error(), err); detail != "" {
+			return fmt.Errorf("%s · %w", detail, err)
+		}
 		return err
 	}
 	p := &process{since: time.Now(), spec: s, cmd: cmd, done: make(chan struct{})}
@@ -334,8 +360,10 @@ func (e *Engine) launch(s Service, c Config) error {
 		}
 	}
 	e.running[s.ID] = p
+	owned = false
 	go func() {
 		_ = cmd.Wait()
+		log.file.Close()
 		if p.closeTree != nil {
 			p.closeTree()
 		}
@@ -346,7 +374,10 @@ func (e *Engine) launch(s Service, c Config) error {
 		select {
 		case <-p.done:
 			delete(e.running, s.ID)
-			return fmt.Errorf("%s đã thoát (%s), xem %s", s.ID, cmd.ProcessState, file)
+			if _, detail := diagnose(string(log.tail)+"\n"+cmd.ProcessState.String(), nil); detail != "" {
+				return fmt.Errorf("%s Xem logs/%s.log", detail, s.ID)
+			}
+			return fmt.Errorf("Tiến trình đã thoát (%s), xem %s", cmd.ProcessState, file)
 		case <-time.After(120 * time.Millisecond):
 		}
 		ok := true

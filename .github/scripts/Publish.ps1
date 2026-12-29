@@ -29,7 +29,12 @@ if ($hash -ne ($env:ARTIFACT_DIGEST -replace '^sha256:', '')) {
 }
 $options = @()
 if ($version.PreReleaseLabel) { $options += '--prerelease' }
+$highlights = ''
+$changelog = "release-notes/$tag.md"
+if (Test-Path -LiteralPath $changelog) { $highlights = Get-Content -Raw -LiteralPath $changelog }
 $notes = @"
+$highlights
+
 Tải **$zip**, giải nén và chạy DevStack.exe. Giữ ds.exe trong cùng thư mục.
 
 [Kiểm thử và build Windows x64]($env:GITHUB_SERVER_URL/$repo/actions/runs/$env:GITHUB_RUN_ID)

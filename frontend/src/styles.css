@@ -394,13 +394,16 @@ select.w-60 {
 .error {
   background: #933c33;
 }
+.logs span { display: block; }
+.logs .line-error { color: #ff9d9d; }
+.logs .line-warning { color: #ffda83; }
 .logs {
   background: #101f27;
   color: #bfe8dd;
   font-size: 13px;
   white-space: pre-wrap;
   overflow: auto;
-  height: calc(100vh - 225px);
+  height: max(240px, calc(100vh - 265px));
   padding: 20px;
   border-radius: 12px;
   line-height: 1.65;

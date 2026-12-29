@@ -1,4 +1,12 @@
-# DevStack 0.9.3 beta · Windows 10/11 x64
+# DevStack 0.9.4 beta · Windows 10/11 x64
+
+## 0.9.4 beta · Chẩn đoán và nhật ký
+
+- Chọn **Chẩn đoán** hoặc **Sức khỏe hệ thống** để kiểm tra cấu hình, quyền ghi, dung lượng trống, cổng, dịch vụ và các bản PHP đã cài. Màn hình cảnh báo khi còn dưới 1 GiB. Bấm **Kiểm tra lại** sau khi xử lý.
+- DevStack chạy PHP CLI và CGI với cấu hình tương ứng trước khi khởi động PHP. Quá trình kiểm tra nạp các extension đã bật, chỉ dùng gói và DLL đáng tin cậy. Nếu Runtime không tương thích, nút **Tải VC++ x64** mở liên kết của Microsoft. Tự chạy bộ cài rồi thử lại.
+- Trong **Nhật ký**, chọn dịch vụ, tìm từ khóa, lọc lỗi hoặc cảnh báo và tạm dừng cập nhật. Màn hình đọc 32 KiB gần nhất mỗi 2,2 giây. DevStack đổi tên log đầu ra dịch vụ thành `.old` khi sắp vượt 8 MiB và chỉ giữ một bản cũ. Windows có thể trì hoãn việc đổi tên nếu tệp đang bị khóa.
+- Chọn **Xuất JSON** để lưu kết quả gần nhất hoặc chạy `ds report` để tạo báo cáo mới. Báo cáo loại bỏ log, đường dẫn, tên dự án và mô tả lỗi chi tiết. Dùng `ds health` để xem chi tiết cục bộ. `ds doctor` vẫn là lệnh kiểm tra nhanh.
+- Khi nâng cấp, thoát hẳn DevStack và dừng bộ quản lý cũ rồi thay cả `DevStack.exe` và `ds.exe`. Giữ lại thư mục cấu hình, dự án và dữ liệu.
 
 Nếu PHP thoát với mã `0xffffffff` và `logs/php.log` báo `VCRUNTIME140.dll` không tương thích, hãy cập nhật [Microsoft Visual C++ Redistributable x64](https://aka.ms/vs/17/release/vc_redist.x64.exe), rồi khởi động lại PHP. Bản ZIP không kèm thư viện runtime của Windows.
 

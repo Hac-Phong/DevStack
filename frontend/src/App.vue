@@ -41,6 +41,7 @@ import {
 } from "lucide-vue-next";
 import MySQLAccess from "./MySQLAccess.vue";
 import Console from "./Console.vue";
+import Health from "./Health.vue";
 import { defineAsyncComponent } from "vue";
 const Management = defineAsyncComponent(() => import("./Management.vue"));
 const Databases = defineAsyncComponent(() => import("./Databases.vue"));
@@ -114,6 +115,7 @@ declare global {
       main: {
         App: {
           Command: (args: string[]) => Promise<string>;
+          SaveHealthReport: () => Promise<boolean>;
           Open: (name: string) => Promise<string>;
           Exit: () => Promise<string>;
           Profile: (op: string, target: string) => Promise<string>;
@@ -175,6 +177,7 @@ const nav = [
   ["Dữ liệu mở rộng", HardDrive],
   ["Web và LAN", Globe2],
   ["Cấu hình PHP", Code2],
+  ["Sức khỏe hệ thống", Stethoscope],
 ] as const;
 const page = ref(0),
   data = ref<Result>(),
@@ -230,6 +233,7 @@ const english = [
   "More databases",
   "Web and LAN",
   "PHP settings",
+  "System health",
 ];
 const tr = (vi: string, eng: string) => (en.value ? eng : vi);
 function theme() {
@@ -339,6 +343,19 @@ const url = (p: Project) => {
   );
 };
 const api = () => window.go.main.App;
+const logSearch = ref(""), logLevel = ref(""), paused = ref(false);
+function severity(line: string) {
+  if (/\b(error|err|fatal|panic|failed|emerg|crit|exception|alert)\b|\[error\]|lỗi/i.test(line)) return "error";
+  if (/\b(warn|warning|deprecated)\b|cảnh báo/i.test(line)) return "warning";
+  return "info";
+}
+const lines = computed(() => {
+  const query = logSearch.value.trim().toLowerCase();
+  return log.value.split(/\r?\n/)
+    .filter(line => line && line.toLowerCase().includes(query))
+    .map(text => ({ text, level: severity(text) }))
+    .filter(line => !logLevel.value || logLevel.value === line.level);
+});
 let interval: number,
   timeout: number,
   polling = false,
@@ -359,12 +376,12 @@ async function refresh() {
     const r = await request(["status"]);
     if (id !== revision) return;
     data.value = r;
-    if (r.Error) failure.value = r.Error;
+    if (r.Error && page.value !== 11) failure.value = r.Error;
     if (page.value === 1 && !popup.value) void scan();
-    if (page.value === 3) {
+    if (page.value === 3 && !paused.value) {
       const name = selected.value;
       const t = await request(["logs", name]);
-      if (name !== selected.value || id !== revision) return;
+      if (paused.value || name !== selected.value || id !== revision) return;
       const box = logBox.value,
         follow =
           !box || box.scrollHeight - box.scrollTop - box.clientHeight < 35;
@@ -524,6 +541,8 @@ async function open(name: string) {
   if (error) failure.value = error;
 }
 function showLog(name: string) {
+  paused.value = false;
+  logSearch.value = logLevel.value = "";
   selected.value = name;
   log.value = "";
   change(3);
@@ -572,7 +591,7 @@ onBeforeUnmount(() => {
   <div class="shell" :class="{ compact, night: dark }">
     <div v-if="compact" class="mini">
       <div class="heading">
-        <h2>DevStack <span class="sub">0.9.3</span></h2>
+        <h2>DevStack <span class="sub">0.9.4</span></h2>
         <button class="outline" @click="resize(false)">
           <Maximize2 />{{ tr("Mở rộng", "Expand") }}
         </button>
@@ -645,7 +664,7 @@ onBeforeUnmount(() => {
       </button>
       <footer>
         <i :class="{ on: data && !data.Error }"></i>
-        {{ data ? "Máy cục bộ" : "Đang kết nối" }} <span>0.9.3</span>
+        {{ data ? "Máy cục bộ" : "Đang kết nối" }} <span>0.9.4</span>
       </footer>
     </aside>
     <main v-show="!compact">
@@ -670,7 +689,7 @@ onBeforeUnmount(() => {
           </button>
           <button
             class="plain diagnose"
-            @click="act('Kiểm tra', 'doctor')"
+            @click="change(11)"
             :disabled="!!busy"
           >
             <Stethoscope />{{ tr("Chẩn đoán", "Diagnose") }}</button
@@ -1119,15 +1138,16 @@ onBeforeUnmount(() => {
           </template>
         </template>
         <template v-if="page === 3">
-          <div class="flex gap-2 items-center mb-4">
+          <div class="flex flex-wrap gap-2 items-center mb-3">
             <Terminal /><select
-              class="w-60"
+              aria-label="Nhật ký dịch vụ" class="w-44"
               v-model="selected"
               @change="showLog(selected)"
             >
               <option
                 v-for="id in new Set([
                   'caddy',
+                  'php',
                   'mysql',
                   ...services.map((s) => s.ID),
                 ])"
@@ -1135,9 +1155,18 @@ onBeforeUnmount(() => {
               >
                 {{ id }}
               </option></select
-            ><span class="sub ml-auto">Tự cập nhật mỗi 2,2 giây</span>
+            >
+            <input type="search" v-model="logSearch" class="flex-1 min-w-36" aria-label="Tìm trong nhật ký" placeholder="Tìm trong nhật ký…" />
+            <select class="w-36" v-model="logLevel" aria-label="Mức độ">
+              <option value="">Mọi mức độ</option>
+              <option value="error">Lỗi</option>
+              <option value="warning">Cảnh báo</option>
+              <option value="info">Thông tin</option>
+            </select>
+            <button class="outline" @click="paused = !paused; if (!paused) refresh()">{{ paused ? "Tiếp tục" : "Tạm dừng" }}</button>
           </div>
-          <pre class="logs" ref="logBox">{{ log || "Đang đọc…" }}</pre>
+          <div class="sub mb-2">{{ lines.length }} dòng · 32 KiB gần nhất · {{ paused ? "Đã tạm dừng" : "Tự cập nhật mỗi 2,2 giây" }}</div>
+          <pre class="logs" ref="logBox"><span v-for="(line,i) in lines" :key="i" :class="'line-' + line.level">{{ line.text }}</span><span v-if="!lines.length">{{ log ? "Không có dòng phù hợp" : "Đang đọc…" }}</span></pre>
         </template>
         <template v-if="page === 4">
           <form
@@ -1284,8 +1313,9 @@ onBeforeUnmount(() => {
             :launch="launch"
           />
         </div>
+        <Health v-if="page === 11" @nav="change" @log="showLog" @open="open" />
         <Management
-          v-if="page >= 7"
+          v-if="page >= 7 && page <= 10"
           :key="page"
           :page="page"
           :data="data"
@@ -1453,7 +1483,8 @@ onBeforeUnmount(() => {
     >
       <LoaderCircle v-if="busy" class="animate-spin" /><CircleAlert
         v-else-if="failure"
-      /><Check v-else /><span>{{ busy || failure || notice }}</span
+      /><Check v-else /><span>{{ busy || failure || notice }}</span>
+      <button v-if="failure && !busy && page !== 11" @click="change(11)" class="shrink-0 underline">Chẩn đoán</button
       ><button
         v-if="!busy"
         @click="

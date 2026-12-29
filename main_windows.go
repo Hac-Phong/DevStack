@@ -29,6 +29,7 @@ var assets embed.FS
 var icon []byte
 
 type App struct {
+	report   atomic.Value
 	sqlite   atomic.Value
 	ctx      context.Context
 	home     string
@@ -62,10 +63,35 @@ func (a *App) Command(args []string) string {
 	} else {
 		r = stack.Call(a.home, args...)
 	}
+	if len(args) == 1 && args[0] == "health" && len(r.Checks) > 0 {
+		a.report.Store(r.Text)
+	}
 	b, _ := json.Marshal(r)
 	return string(b)
 }
+func (a *App) SaveHealthReport() (bool, error) {
+	report, ok := a.report.Load().(string)
+	if !ok {
+		return false, fmt.Errorf("Hãy chạy chẩn đoán trước")
+	}
+	path, err := wr.SaveFileDialog(a.ctx, wr.SaveDialogOptions{Title: "Xuất báo cáo chẩn đoán", DefaultFilename: "devstack-health.json", Filters: []wr.FileFilter{{DisplayName: "JSON", Pattern: "*.json"}}})
+	if err != nil || path == "" {
+		return false, err
+	}
+	if !strings.EqualFold(filepath.Ext(path), ".json") {
+		return false, fmt.Errorf("Hãy lưu tệp với đuôi .json")
+	}
+	if err = os.WriteFile(path, []byte(report+"\n"), 0600); err != nil {
+		return false, err
+	}
+	return true, nil
+}
+
 func (a *App) Open(target string) string {
+	if target == "vc-runtime" {
+		wr.BrowserOpenURL(a.ctx, "https://aka.ms/vs/17/release/vc_redist.x64.exe")
+		return ""
+	}
 	if version, ok := strings.CutPrefix(target, "mysql-password:"); ok {
 		file, err := stack.MySQLPasswordPath(a.home, version)
 		if err != nil {

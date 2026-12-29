@@ -16,7 +16,7 @@ footer{margin:24px 4px}a{color:#056958;text-decoration:none;font-weight:600}
 </head>
 <body>
 <main>
-<header><span><b>DS</b> DevStack</span><small>localhost &nbsp; / &nbsp; 0.9.3</small></header>
+<header><span><b>DS</b> DevStack</span><small>localhost &nbsp; / &nbsp; 0.9.4</small></header>
 <section><div>● &nbsp; PHP FASTCGI &nbsp; / &nbsp; CADDY</div>
 <h1>Localhost đã sẵn sàng</h1><p>Bạn có thể chạy PHP ngay trong thư mục www.</p></section>
 <div class="card">

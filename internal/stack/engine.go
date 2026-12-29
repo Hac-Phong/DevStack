@@ -26,6 +26,7 @@ type Engine struct {
 }
 type Event struct{ Time, Service, Message string }
 type Result struct {
+	Checks            []Check `json:",omitempty"`
 	Policy            Policy
 	Frameworks        map[string]string
 	AutoMySQL         bool
@@ -65,6 +66,13 @@ func (e *Engine) Do(args []string) (r Result) {
 		return
 	}
 	e.reap()
+	if len(args) == 1 && (args[0] == "health" || args[0] == "report") {
+		checks := e.health()
+		if args[0] == "report" {
+			return Result{Text: healthReport(checks)}
+		}
+		return Result{Checks: checks, Text: healthReport(checks)}
+	}
 	if len(args) == 0 {
 		args = []string{"status"}
 	}
