@@ -240,7 +240,7 @@ func (e *Engine) execute(a []string) (string, error) {
 		return "Đã cài gói", nil
 	}
 	switch a[0] {
-	case "new", "new-node", "add", "edit", "quick", "node", "php":
+	case "new", "new-node", "add", "edit", "quick", "scaffold", "node", "php":
 		return e.projectChange(a)
 	}
 	if len(e.running) > 0 {
@@ -294,6 +294,12 @@ func (e *Engine) projectCommand(a []string) (string, error) {
 	}
 	id := arg(1)
 	switch a[0] {
+	case "scaffold":
+		var spec projectSetup
+		if err := json.Unmarshal([]byte(arg(2)), &spec); err != nil {
+			return "", err
+		}
+		return e.scaffold(id, spec)
 	case "quick":
 		var p Project
 		if err := json.Unmarshal([]byte(arg(2)), &p); err != nil {

@@ -372,6 +372,12 @@ func (c Config) reserved(port int) bool {
 }
 func (e *Engine) describeProject(p Project) string {
 	d := e.path("www", p.Name)
+	if exists(filepath.Join(d, "bin", "console")) && exists(filepath.Join(d, "config", "bundles.php")) {
+		return "Symfony"
+	}
+	if exists(filepath.Join(d, "spark")) && exists(filepath.Join(d, "app", "Config", "App.php")) {
+		return "CodeIgniter"
+	}
 	for _, f := range []string{"artisan", "wp-config.php", "wp-includes/version.php", "public/wp-includes/version.php", "htdocs/wp-includes/version.php"} {
 		if exists(filepath.Join(d, f)) {
 			if f == "artisan" {

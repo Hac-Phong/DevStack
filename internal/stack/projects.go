@@ -151,7 +151,7 @@ func (e *Engine) quick(kind string, p Project) error {
 	defer cancel()
 	var cmd *exec.Cmd
 	p.Root = "public"
-	if kind == "laravel" || kind == "wordpress" {
+	if kind == "laravel" || kind == "wordpress" || kind == "symfony" || kind == "codeigniter" {
 		p.Runtime = "php"
 		p.Script = ""
 		php, err := preferred(e.home, "php", p.PHP)
@@ -172,6 +172,11 @@ func (e *Engine) quick(kind string, p Project) error {
 		if kind == "wordpress" {
 			p.Root = "htdocs"
 			args = append(args, "--no-scripts", "johnpbloch/wordpress-core", "htdocs")
+		} else if kind == "symfony" {
+			// Symfony Flex is needed to install the public front controller.
+			args = append(args[:len(args)-1], "symfony/skeleton", ".")
+		} else if kind == "codeigniter" {
+			args = append(args, "codeigniter4/appstarter", ".")
 		} else {
 			args = append(args, "laravel/laravel", ".")
 		}

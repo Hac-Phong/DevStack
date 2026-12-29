@@ -456,6 +456,8 @@ const templates = [
   ["php", "PHP thuần"],
   ["node", "Node.js"],
   ["laravel", "Laravel"],
+  ["symfony", "Symfony"],
+  ["codeigniter", "CodeIgniter 4"],
   ["wordpress", "WordPress"],
   ["express", "Express"],
   ["vue", "Vue"],
@@ -476,9 +478,10 @@ async function scan() {
     scanning.value = false;
   }
 }
+const initGit = ref(false), createDB = ref(false), makeEnv = ref(false);
 function choose() {
   const f = form.value;
-  f.Runtime = ["php", "wordpress", "laravel"].includes(kind.value)
+  f.Runtime = ["php", "wordpress", "laravel", "symfony", "codeigniter"].includes(kind.value)
     ? "php"
     : "node";
   f.Root = kind.value === "wordpress" ? "htdocs" : "public";
@@ -492,6 +495,7 @@ function adopt(p: Project) {
   form.value = { ...p };
 }
 function edit(p?: Project) {
+  initGit.value = createDB.value = makeEnv.value = false;
   failure.value = "";
   editing.value = !!p;
   kind.value = "php";
@@ -529,15 +533,17 @@ async function save() {
     if (!form.value.PHP) form.value.PHP = "8.4.29";
   }
   if (!form.value.Domain) form.value.Domain = form.value.Name + ".test";
+  const setup = !editing.value && !importing.value && (initGit.value || createDB.value || makeEnv.value);
+  if (setup && createDB.value && !form.value.Database) form.value.Database = form.value.Name.replaceAll("-", "_");
   if (
     await act(
       useTemplate.value
         ? "Đang cài " + kind.value + " vào thư mục mới…"
         : "Lưu dự án",
-      ...(useTemplate.value
+      ...(setup ? ["scaffold", kind.value] : useTemplate.value
         ? ["quick", kind.value]
         : [editing.value ? "edit" : "add"]),
-      JSON.stringify(form.value),
+      JSON.stringify(setup ? { Project: form.value, Git: initGit.value, CreateDB: createDB.value, Env: makeEnv.value } : form.value),
     )
   ) {
     popup.value = false;
@@ -1457,6 +1463,15 @@ onBeforeUnmount(() => {
             v-model="form.Database"
             placeholder="shop_db"
         /></label>
+        <div v-if="!editing && !importing" class="mb-4">
+          <div class="flex gap-4 flex-wrap">
+            <label class="flex gap-2 items-center"><input type="checkbox" v-model="initGit" />Git init</label>
+            <label class="flex gap-2 items-center"><input type="checkbox" v-model="makeEnv" :disabled="createDB" />.env</label>
+            <label class="flex gap-2 items-center"><input type="checkbox" v-model="createDB" @change="if (createDB) makeEnv = true" />Tạo MySQL</label>
+          </div>
+          <p v-if="createDB" class="sub mt-2">Tạo database mới và tài khoản riêng trong .env. Cần MySQL đang chạy. Nếu bỏ trống, tên database lấy từ tên dự án.</p>
+          <p v-if="useTemplate" class="sub mt-2">Mẫu tải gói và có thể chạy script cài đặt của framework.</p>
+        </div>
         <label
           >Cổng dịch vụ · 0 để tự chọn khi tạo<input
             type="number"
