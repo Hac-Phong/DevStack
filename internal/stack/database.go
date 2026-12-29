@@ -21,6 +21,7 @@ import (
 )
 
 type DBRequest struct {
+	Server                                           string
 	User, Password, Session                          string
 	Action, Schema, Table, Filter, Sort, SQL, Format string
 	Page                                             int
@@ -101,6 +102,12 @@ func readGrid(ctx context.Context, q querier, limit int, query string, args ...a
 	return g, rows.Err()
 }
 func DB(home string, r DBRequest, file string) (Grid, error) {
+	if r.Server == "mariadb" {
+		return mariaDB(home, r, file)
+	}
+	if r.Server != "" && r.Server != "mysql" {
+		return Grid{}, errors.New("Kết nối chưa được hỗ trợ")
+	}
 	if r.Action == "heidi" {
 		return launchHeidi(home, r.Schema)
 	}
@@ -118,6 +125,46 @@ func DB(home string, r DBRequest, file string) (Grid, error) {
 	if err != nil {
 		return Grid{}, err
 	}
+	return browseDB(db, r, file)
+}
+
+func mariaDB(home string, r DBRequest, file string) (Grid, error) {
+	switch r.Action {
+	case "accounts", "new-user", "lock-user", "unlock-user", "connect-heidi", "env":
+		return Grid{}, errors.New("Chức năng chỉ áp dụng cho MySQL")
+	}
+	cfg, err := load(home)
+	if err != nil {
+		return Grid{}, err
+	}
+	m, ok := cfg.Engines["mariadb"]
+	if !ok {
+		return Grid{}, errors.New("Bật MariaDB trong Dữ liệu mở rộng trước")
+	}
+	s := Service{Kind: "mariadb", ID: "mariadb", Version: m.Version, Ports: []int{m.Port}}
+	e := &Engine{home: home}
+	if r.Action == "backup" || r.Action == "restore" {
+		if err = checkDBName(r.Schema); err != nil {
+			return Grid{}, err
+		}
+		if r.Action == "restore" && !r.Write {
+			return Grid{}, errors.New("Cần xác nhận phục hồi SQL")
+		}
+		text, err := e.client(s, r.Action, r.Schema, file)
+		return Grid{Text: text}, err
+	}
+	pass, err := credential(e.dataDir(s) + ".password")
+	if err != nil {
+		return Grid{}, err
+	}
+	db, err := connectWith(s, pass)
+	if err != nil {
+		return Grid{}, err
+	}
+	return browseDB(db, r, file)
+}
+
+func browseDB(db *sql.DB, r DBRequest, file string) (Grid, error) {
 	defer db.Close()
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()

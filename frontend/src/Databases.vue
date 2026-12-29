@@ -18,6 +18,7 @@ import {
   X,
 } from "lucide-vue-next";
 const props = defineProps<{
+  server: string;
   initial: string;
   online: boolean;
   heidi: boolean;
@@ -89,7 +90,7 @@ watch(schema, () => {
   history.value = [];
   manage.value = false;
   accounts.value = [];
-  if (schema.value) schedule("status").catch((e) => (err.value = String(e)));
+  if (schema.value && props.server === "mysql") schedule("status").catch((e) => (err.value = String(e)));
 });
 async function getUsers() {
   accounts.value = (await call("accounts")).Rows || [];
@@ -132,6 +133,7 @@ async function call(
   opts: Record<string, unknown> = {},
 ): Promise<Grid> {
   const payload = {
+    Server: props.server,
     Action: op,
     Schema: schema.value,
     Table: table.value,
@@ -275,7 +277,12 @@ function ask(op: string, q: string, r?: Val[]) {
   if (op === "create") name.value = props.initial || "";
 }
 function runQuery() {
-  sqlText.value = view?.state.doc.toString() || "";
+  if (busy.value || action.value || !props.online) return;
+  const state = view?.state;
+  const selection = state?.selection.main;
+  sqlText.value = state && selection && !selection.empty
+    ? state.sliceDoc(selection.from, selection.to)
+    : state?.doc.toString() || "";
   if (write.value)
     ask(
       "query",
@@ -398,7 +405,7 @@ function file(op: string) {
 </script>
 <template>
   <div class="dbhead">
-    <button class="outline" @click="openHeidi()" :disabled="heidiBusy">
+    <button v-if="server === 'mysql'" class="outline" @click="openHeidi()" :disabled="heidiBusy">
       {{ heidiBusy ? "Đang mở…" : heidi ? "Mở HeidiSQL" : "Cài và mở HeidiSQL"
       }}<ArrowUpRight />
     </button>
@@ -464,8 +471,9 @@ function file(op: string) {
   </p>
   <div v-if="!online" class="panel pad mt-4">
     <Database class="text-teal-700" />
-    <h3>MySQL đang tắt</h3>
-    <p>
+    <h3>{{ server === "mysql" ? "MySQL" : "MariaDB" }} chưa sẵn sàng</h3>
+    <p v-if="server === 'mariadb'">Chọn phiên bản MariaDB trong Dữ liệu mở rộng, cài gói rồi khởi động dịch vụ.</p>
+    <p v-else>
       Bạn vẫn có thể mở HeidiSQL để kết nối máy chủ khác. Để dùng MySQL của
       DevStack, hãy cài gói, chọn phiên bản trong Cài đặt rồi khởi động ở Tổng
       quan.
@@ -524,8 +532,8 @@ function file(op: string) {
       >
         + Bảng mới
       </button>
-      <button class="plain" @click="users">Tài khoản cục bộ</button>
-      <label class="ml-auto" title="Mỗi ngày một tệp SQL khi MySQL chạy"
+      <button v-if="server === 'mysql'" class="plain" @click="users">Tài khoản cục bộ</button>
+      <label v-if="server === 'mysql'" class="ml-auto" title="Mỗi ngày một tệp SQL khi MySQL chạy"
         ><input
           type="checkbox"
           :checked="daily"
@@ -610,7 +618,7 @@ function file(op: string) {
           </button>
         </div>
         <template v-if="mode === 'query'"
-          ><div ref="editor" class="editor"></div>
+          ><div ref="editor" class="editor" @keydown.ctrl.enter.prevent="runQuery"></div>
           <div class="dbhead px-3 py-2">
             <select
               v-if="history.length"
@@ -628,7 +636,7 @@ function file(op: string) {
                 {{ q.slice(0, 75) }}
               </option>
             </select>
-            <span class="sub">Một lệnh · tối đa 500 dòng</span
+            <span class="sub">Ctrl+Enter · chạy vùng chọn hoặc cả lệnh · 500 dòng</span
             ><button class="primary ml-auto" @click="runQuery">
               <Play />Chạy
             </button>

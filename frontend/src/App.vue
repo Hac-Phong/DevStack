@@ -53,7 +53,9 @@ function terminal(name: string) {
   launch.value = { name, id: launch.value.id + 1 };
   change(5);
 }
+const dbServer = ref("mysql");
 function openDB(name: string) {
+  dbServer.value = "mysql";
   dbLaunch.value = { name, id: dbLaunch.value.id + 1 };
   change(6);
 }
@@ -1363,16 +1365,27 @@ onBeforeUnmount(() => {
           @nav="change"
           @log="showLog"
         />
+        <div v-if="page === 6" class="flex items-center gap-2 mb-4">
+          <span class="sub">Kết nối</span>
+          <button v-for="server in ['mysql','mariadb']" :key="server"
+            :class="dbServer === server ? 'primary' : 'outline'"
+            @click="dbServer = server">
+            {{server === 'mysql' ? 'MySQL' : 'MariaDB'}}
+            {{ services.find(s => s.ID === server)?.Ports[0] || '· Chưa bật' }}
+          </button>
+        </div>
         <Databases
           v-if="page === 6"
-          :initial="dbLaunch.name"
+          :key="dbServer"
+          :server="dbServer"
+          :initial="dbServer === 'mysql' ? dbLaunch.name : ''"
           :online="
             services.some(
-              (s) => s.ID === 'mysql' && s.State === 'running' && !s.Detail,
+              (s) => s.ID === dbServer && s.State === 'running' && !s.Detail,
             )
           "
           :install-heidi="installHeidi"
-          :mysql-version="data.Config.MySQL"
+          :mysql-version="dbServer === 'mysql' ? data.Config.MySQL : ''"
           :mysql-port="data.Config.DBPort"
           :heidi="packages.some((p) => p.Kind === 'heidi' && p.Installed)"
           @packages="change(2)"
@@ -1480,7 +1493,7 @@ onBeforeUnmount(() => {
           <div class="flex gap-4 flex-wrap">
             <label class="flex gap-2 items-center"><input type="checkbox" v-model="initGit" />Git init</label>
             <label class="flex gap-2 items-center"><input type="checkbox" v-model="makeEnv" :disabled="createDB" />.env</label>
-            <label class="flex gap-2 items-center"><input type="checkbox" v-model="createDB" @change="if (createDB) makeEnv = true" />Tạo MySQL</label>
+            <label class="flex gap-2 items-center"><input type="checkbox" v-model="createDB" @change="makeEnv = createDB || makeEnv" />Tạo MySQL</label>
           </div>
           <p v-if="createDB" class="sub mt-2">Tạo database mới và tài khoản riêng trong .env. Cần MySQL đang chạy. Nếu bỏ trống, tên database lấy từ tên dự án.</p>
           <p v-if="useTemplate" class="sub mt-2">Mẫu tải gói và có thể chạy script cài đặt của framework.</p>

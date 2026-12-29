@@ -111,16 +111,25 @@ func (a *App) Database(payload string) (string, error) {
 	}
 	var g stack.Grid
 	file := ""
+	if r.Server == "" {
+		r.Server = "mysql"
+	}
+	if r.Server != "mysql" && r.Server != "mariadb" {
+		return "", errors.New("Kết nối không hợp lệ")
+	}
+	if r.Server != "mysql" && r.Action == "env" {
+		return "", errors.New("Chỉ hỗ trợ .env cho MySQL")
+	}
 	if r.Action != "heidi" {
 		state := stack.Call(a.home, "status")
 		running := false
 		for _, s := range state.Services {
-			if s.ID == "mysql" && s.State == "running" && s.Detail == "" {
+			if s.ID == r.Server && s.State == "running" && s.Detail == "" {
 				running = true
 			}
 		}
 		if !running {
-			return "", errors.New("Hãy khởi động MySQL của DevStack trước")
+			return "", fmt.Errorf("Hãy khởi động %s của DevStack trước", r.Server)
 		}
 	}
 	if r.Action == "env" {
