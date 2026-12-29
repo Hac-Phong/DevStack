@@ -141,8 +141,19 @@ func TestDirectCMDPath(t *testing.T) {
 		cmd := exec.Command(filepath.Join(sys, "cmd.exe"), "/d", "/c", "where.exe", name)
 		cmd.Dir = t.TempDir()
 		cmd.Env = append(os.Environ(), "PATH="+sys+";"+v.Raw)
-		if out, err := cmd.CombinedOutput(); err != nil || !strings.EqualFold(strings.TrimSpace(string(out)), path) {
+		out, err := cmd.CombinedOutput()
+		if err != nil {
 			t.Fatal(name, err, string(out))
+		}
+		// where.exe can expand an 8.3 TEMP path on the hosted Windows runner.
+		// Compare file identities, including when the path uses a junction.
+		got, err := os.Stat(strings.TrimSpace(string(out)))
+		if err != nil {
+			t.Fatal(name, err, string(out))
+		}
+		want, err := os.Stat(path)
+		if err != nil || !os.SameFile(want, got) {
+			t.Fatalf("%s: expected %q, got %q (%v)", name, path, out, err)
 		}
 	}
 }
