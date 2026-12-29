@@ -9,7 +9,7 @@ import (
 	"strings"
 )
 
-const help = `DevStack 0.9.4 beta · Windows x64
+const help = `DevStack 0.9.5 beta · Windows x64
  ds project <name> | ds run <name> <php|node|npm|composer|git> [args]
  ds engine mariadb|postgres|redis|mongodb <version> <port> | ds engine redis off
  ds engine apache|nginx <version> | ds engine caddy
@@ -106,7 +106,7 @@ func main() {
 			r.Text, err = stack.ExtraAction(home, args[1], args[2], n, "")
 		}
 	case "version":
-		r.Text = "0.9.4"
+		r.Text = "0.9.5"
 	case "db":
 		req := stack.DBRequest{Action: "schemas"}
 		if len(args) > 1 {

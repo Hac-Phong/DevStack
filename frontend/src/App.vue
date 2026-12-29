@@ -42,6 +42,8 @@ import {
 import MySQLAccess from "./MySQLAccess.vue";
 import Console from "./Console.vue";
 import Health from "./Health.vue";
+import Updates from "./Updates.vue";
+import type { UpdateInfo } from "./Updates.vue";
 import { defineAsyncComponent } from "vue";
 const Management = defineAsyncComponent(() => import("./Management.vue"));
 const Databases = defineAsyncComponent(() => import("./Databases.vue"));
@@ -116,6 +118,10 @@ declare global {
         App: {
           Command: (args: string[]) => Promise<string>;
           SaveHealthReport: () => Promise<boolean>;
+          UpdateReady: () => Promise<string>;
+          UpdateVersion: () => Promise<string>;
+          CheckUpdate: (channel: string) => Promise<UpdateInfo>;
+          InstallUpdate: (channel: string, tag: string, digest: string) => Promise<void>;
           Open: (name: string) => Promise<string>;
           Exit: () => Promise<string>;
           Profile: (op: string, target: string) => Promise<string>;
@@ -178,6 +184,7 @@ const nav = [
   ["Web và LAN", Globe2],
   ["Cấu hình PHP", Code2],
   ["Sức khỏe hệ thống", Stethoscope],
+  ["Cập nhật", Download],
 ] as const;
 const page = ref(0),
   data = ref<Result>(),
@@ -234,6 +241,7 @@ const english = [
   "Web and LAN",
   "PHP settings",
   "System health",
+  "Updates",
 ];
 const tr = (vi: string, eng: string) => (en.value ? eng : vi);
 function theme() {
@@ -575,7 +583,12 @@ async function agree() {
   await act("Đang cập nhật", confirmCmd.value);
 }
 let offTray: (() => void) | undefined;
-onMounted(() => {
+const newTag = ref(""), updateResult = ref("");
+onMounted(async () => {
+  try {
+    updateResult.value = await api().UpdateReady();
+    if (updateResult.value) change(12);
+  } catch (e) { failure.value = String(e); }
   offTray = window.runtime?.EventsOn?.("tray-terminal", () => terminal(""));
   refresh();
   interval = window.setInterval(refresh, 2200);
@@ -591,7 +604,7 @@ onBeforeUnmount(() => {
   <div class="shell" :class="{ compact, night: dark }">
     <div v-if="compact" class="mini">
       <div class="heading">
-        <h2>DevStack <span class="sub">0.9.4</span></h2>
+        <h2>DevStack <span class="sub">0.9.5</span></h2>
         <button class="outline" @click="resize(false)">
           <Maximize2 />{{ tr("Mở rộng", "Expand") }}
         </button>
@@ -654,6 +667,7 @@ onBeforeUnmount(() => {
       >
         <component :is="icon" /> {{ en ? english[i] : label }}
         <b v-if="i === 1">{{ projects.length }}</b>
+        <b v-if="i === 12 && newTag">{{ tr("Mới", "New") }}</b>
       </button>
       <div class="grow"></div>
       <button @click="open('root')">
@@ -664,7 +678,7 @@ onBeforeUnmount(() => {
       </button>
       <footer>
         <i :class="{ on: data && !data.Error }"></i>
-        {{ data ? "Máy cục bộ" : "Đang kết nối" }} <span>0.9.4</span>
+        {{ data ? "Máy cục bộ" : "Đang kết nối" }} <span>0.9.5</span>
       </footer>
     </aside>
     <main v-show="!compact">
@@ -706,6 +720,9 @@ onBeforeUnmount(() => {
           >
         </div>
         <template v-if="page === 0">
+          <button v-if="newTag" class="outline mb-4" @click="change(12)">
+            <Download />{{ tr("Có bản cập nhật", "Update available") }} {{ newTag }} <ChevronRight />
+          </button>
           <div class="hero">
             <div class="relative z-10">
               <div
@@ -1314,6 +1331,8 @@ onBeforeUnmount(() => {
           />
         </div>
         <Health v-if="page === 11" @nav="change" @log="showLog" @open="open" />
+        <Updates v-show="page === 12" :result="updateResult" :busy="!!busy"
+          @available="newTag = $event" @installing="busy = $event ? 'Đang cập nhật DevStack…' : ''" />
         <Management
           v-if="page >= 7 && page <= 10"
           :key="page"

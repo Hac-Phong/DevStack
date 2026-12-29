@@ -17,6 +17,7 @@ function Sync-VersionText([string]$file, [string]$pattern, [string]$value) {
     if ($updated -cne $text) { [IO.File]::WriteAllText($path, $updated) }
 }
 $digits = '\d+\.\d+\.\d+'
+Sync-VersionText 'internal/update/release.go' '(?<=const Current = "v)[^"]+' $version
 $display = "$digits(?: [a-z][a-z0-9]*(?:\.\d+)?)?"
 Sync-VersionText 'README.md' "^# DevStack $display" "# DevStack $label"
 Sync-VersionText 'cmd/ds/main.go' "(?<=const help = .DevStack )$display" $label

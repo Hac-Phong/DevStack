@@ -1,4 +1,12 @@
-# DevStack 0.9.4 beta · Windows 10/11 x64
+# DevStack 0.9.5 beta · Windows 10/11 x64
+
+## 0.9.5 beta · Cập nhật từ GitHub Releases
+
+- Vào **Cập nhật** để xem phiên bản đang dùng, ghi chú phát hành và kích thước ZIP. DevStack kiểm tra khi mở và sau mỗi 6 giờ. Có thể tắt tự kiểm tra hoặc bấm **Kiểm tra ngay**. Kênh Stable chỉ nhận bản chính thức. Beta nhận cả bản thử nghiệm và bản chính thức. Đổi kênh không hạ phiên bản.
+- Kho `Hac-Phong/DevStack` hiện là kho riêng tư. Cần [GitHub CLI](https://cli.github.com/) đã đăng nhập tài khoản có quyền đọc kho. DevStack tìm `tools/github-cli/gh.exe` dưới thư mục ứng dụng rồi tìm `gh.exe` trong PATH. Nếu cần, chạy `gh auth login --hostname github.com` từ Terminal. ZIP không kèm GitHub CLI. Ứng dụng gọi `gh api` và không yêu cầu dán token vào giao diện.
+- Lưu công việc trong Terminal trước khi bấm **Cài đặt và mở lại**. DevStack kiểm tra lại phiên bản, kích thước và SHA-256 do GitHub cung cấp. Sau khi tải xong, ứng dụng dừng dịch vụ, thoát, lưu các tệp ứng dụng cũ vào `updates/<phiên bản cũ>-<mã>/backup` rồi thay tệp và mở lại theo chính sách khởi động. Các thư mục config, data, bin, packages và www không thuộc gói cập nhật.
+- Nếu thay tệp lỗi, CLI trả sai phiên bản hoặc giao diện mới không phản hồi trong 60 giây, bộ cập nhật thử khôi phục tệp cũ. Khi cần phục hồi thủ công, thoát hẳn ứng dụng và bộ quản lý rồi chép các tệp ở cấp gốc của thư mục backup vào thư mục cài đặt. Xem `error.txt` trong thư mục cập nhật nếu có. Bản sao lưu này chỉ chứa ứng dụng, hãy sao lưu dự án và cơ sở dữ liệu riêng.
+- Nếu nâng từ 0.9.4 trở xuống, thay hai tệp EXE thủ công một lần sau khi thoát hẳn. Các lần nâng cấp tiếp theo có thể thực hiện ngay trong DevStack.
 
 ## 0.9.4 beta · Chẩn đoán và nhật ký
 

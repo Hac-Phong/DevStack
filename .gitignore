@@ -13,3 +13,5 @@ release/
 /logs/
 /data/
 /tmp/
+/updates/
+/tools/github-cli/

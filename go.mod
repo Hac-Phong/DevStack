@@ -12,6 +12,7 @@ require (
 	github.com/tailscale/hujson v0.0.0-20261214173757-8cf2fc3ee7af
 	github.com/wailsapp/wails/v2 v2.12.0
 	go.yaml.in/yaml/v3 v3.0.4
+	golang.org/x/mod v0.30.0
 	golang.org/x/sys v0.39.0
 )
 

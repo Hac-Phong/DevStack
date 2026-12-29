@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"devstack/internal/stack"
+	"devstack/internal/update"
 	"embed"
 	"encoding/json"
 	"fmt"
@@ -29,6 +30,8 @@ var assets embed.FS
 var icon []byte
 
 type App struct {
+	updating atomic.Bool
+	started  atomic.Bool
 	report   atomic.Value
 	sqlite   atomic.Value
 	ctx      context.Context
@@ -274,6 +277,9 @@ func (a *App) tray() {
 	}, func() {})
 }
 func main() {
+	if update.RunWorker() {
+		return
+	}
 	a := &App{home: stack.Base()}
 	err := wails.Run(&options.App{
 		Title: "DevStack", Width: 1110, Height: 790, MinWidth: 900, MinHeight: 640,
@@ -282,13 +288,9 @@ func main() {
 		OnStartup: func(ctx context.Context) {
 			a.ctx = ctx
 			go a.tray()
-			go func() {
-				if !a.quitting.Load() {
-					if msg := stack.Call(a.home, "startup").Error; msg != "" {
-						_, _ = wr.MessageDialog(ctx, wr.MessageDialogOptions{Type: wr.ErrorDialog, Title: "DevStack", Message: msg})
-					}
-				}
-			}()
+			if len(os.Args) < 2 || os.Args[1] != "--after-update" {
+				a.startServices()
+			}
 		},
 		OnBeforeClose: func(ctx context.Context) bool {
 			if a.quitting.Load() {
