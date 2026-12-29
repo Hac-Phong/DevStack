@@ -41,6 +41,9 @@ jobs:
             throw 'ds.exe version does not match VERSION'
           }
           "version=$version" >> $env:GITHUB_OUTPUT
+      - name: Check terminal profiles and restoration in an isolated user folder
+        shell: pwsh
+        run: ./release/DevStack/Test-Terminal.ps1
       - name: Build installer and test install, upgrade and uninstall
         shell: pwsh
         run: ./.github/scripts/Installer.ps1

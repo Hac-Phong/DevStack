@@ -1,4 +1,11 @@
-# DevStack 1.0.0 · Windows 10/11 x64
+# DevStack 1.0.1 · Windows 10/11 x64
+
+## 1.0.1 · CMD nhận lệnh ngay từ cửa sổ đầu tiên
+
+- Vào **Terminal → Đặt mặc định**. Khi đặt profile Windows Terminal hoặc VS Code, giữ dấu chọn **Đồng bộ User PATH** để dùng lệnh trong CMD hoặc PowerShell mở trực tiếp. Nếu chỉ muốn thay profile, bỏ dấu chọn trước khi áp dụng.
+- Đã có profile từ bản cũ thì vào **Tích hợp Windows → Đồng bộ DevStack và shims vào User PATH → Bật** một lần, hoặc chạy `.\ds.exe path enable` trong thư mục ứng dụng. Không cần đặt lại profile. DevStack thêm hai thư mục còn thiếu, giữ nguyên các đường dẫn khác và thông báo cho Windows.
+- Mở CMD mới từ Windows và chạy `where ds`, `ds version`, `where php` và `php -v` nếu đã cài PHP. Nếu mở CMD từ ứng dụng cũ, khởi động lại ứng dụng đó để lấy môi trường mới. Nếu cần, đăng xuất rồi đăng nhập lại. Lệnh trong PATH hệ thống có thể được ưu tiên.
+- Dùng **Kiểm tra lại** hoặc `ds path status` để kiểm tra User PATH và các tệp chuyển tiếp lệnh. Cấu hình profile và PATH được quản lý độc lập. Trước khi di chuyển hoặc gỡ DevStack, dùng `ds path disable` và `ds terminal restore`. Khi tắt đồng bộ, DevStack khôi phục PATH ban đầu hoặc chỉ gỡ các mục do ứng dụng thêm nếu có chỉnh sửa khác. Giữ riêng tư bản sao tại `%LOCALAPPDATA%\DevStack\path.json`.
 
 ## Bắt đầu với 1.0.0
 
@@ -183,7 +190,7 @@ Các lệnh dưới đây tương đương với từng lựa chọn trong giao 
 - VS Code sử dụng %APPDATA%\Code\User\settings.json. DevStack thêm profile PowerShell với biến môi trường riêng và đặt terminal.integrated.defaultProfile.windows. Workspace, hồ sơ VS Code khác, bản Insiders hoặc môi trường remote có thể ghi đè lựa chọn này.
 - Bản sao lưu cho từng tài khoản nằm trong %LOCALAPPDATA%\DevStack\profiles. Giữ thư mục này riêng tư vì cấu hình có thể chứa thông tin nhạy cảm. Nếu chưa có sửa đổi khác, DevStack khôi phục nguyên bản. Khi có thay đổi ngoài DevStack, ứng dụng chỉ gỡ các mục quản lý và giữ tùy chỉnh khác. Nếu chính profile DevStack bị sửa, ứng dụng báo xung đột để tránh ghi đè.
 - Trong trang Terminal, mở tối đa 10 tab PowerShell hoặc CMD bằng ConPTY. Tab vẫn hoạt động khi đổi màn hình. Dùng nút Terminal trên thẻ dự án để mở đúng thư mục. Lệnh `.\ds.exe terminal shop` mở phiên trong cửa sổ dòng lệnh hiện tại. Đóng tab sẽ kết thúc phiên đó.
-- **User PATH** và **menu chuột phải** là hai lựa chọn riêng, mặc định tắt. Dùng `.\ds.exe path enable` để thêm shims vào PATH người dùng hoặc `.\ds.exe terminal menu enable` để thêm menu khi bấm phải thư mục. Đổi enable thành disable để gỡ. Đăng xuất và đăng nhập lại nếu các ứng dụng chưa thấy PATH mới. Các lệnh hệ thống có sẵn vẫn có thể được ưu tiên bên ngoài DevStack Terminal.
+- **Menu chuột phải** là tùy chọn riêng. Dùng `.\ds.exe terminal menu enable` để thêm menu khi bấm phải thư mục, đổi `enable` thành `disable` để gỡ.
 
 ## Node.js, PHP và công cụ dòng lệnh
 
@@ -301,7 +308,7 @@ Kết nối 127.0.0.1, cổng mặc định 3306. Mật khẩu root ngẫu nhiê
 
 ## Phát hành trên GitHub
 
-Đổi `VERSION` ở thư mục gốc thành phiên bản cao hơn, ví dụ `1.0.1-beta`, `1.0.1-rc.1` hoặc `1.0.1`, rồi đẩy thay đổi lên `main`. Không thêm chữ `v` và không cần tạo tag. Khi chạy `build.ps1`, script đồng bộ phiên bản trong mã nguồn, giao diện, manifest và tiêu đề README. Có thể chạy riêng `./scripts/Sync-Version.ps1` trước khi commit để lưu các thay đổi này.
+Đổi `VERSION` ở thư mục gốc thành phiên bản cao hơn, ví dụ `1.0.2-beta`, `1.0.2-rc.1` hoặc `1.0.2`, rồi đẩy thay đổi lên `main`. Không thêm chữ `v` và không cần tạo tag. Khi chạy `build.ps1`, script đồng bộ phiên bản trong mã nguồn, giao diện, manifest và tiêu đề README. Có thể chạy riêng `./scripts/Sync-Version.ps1` trước khi commit để lưu các thay đổi này.
 
 Sau khi kiểm thử và build thành công, GitHub Actions tự tạo tag trỏ đến commit đã build và đưa ZIP portable và bộ cài Windows x64 (Inno Setup 6) cùng mã SHA-256 từng tệp lên Releases. Phiên bản có hậu tố như `-beta` là Pre-release. Phiên bản bằng hoặc thấp hơn bản đã phát hành được bỏ qua. Các nhánh khác chỉ tạo bản build. Nếu bước phát hành lỗi, có thể chạy lại trong Actions trên `main`.
 

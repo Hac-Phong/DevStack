@@ -9,7 +9,7 @@ import (
 	"strings"
 )
 
-const help = `DevStack 1.0.0 · Windows x64
+const help = `DevStack 1.0.1 · Windows x64
  ds project <name> | ds run <name|-> <tool> [args]
  ds run - <bun|mailpit|meilisearch|adminer|minio|memcached> [args]
  ds engine mariadb|postgres|redis|mongodb <version> <port> | ds engine redis off
@@ -21,7 +21,7 @@ const help = `DevStack 1.0.0 · Windows x64
  ds version | ds db schemas|tables|rows [schema] [table]
  ds terminal [project] | ds env
  ds terminal default|restore|status [windows|vscode|all]
- ds path enable|disable | ds terminal menu enable|disable
+ ds path enable|disable|status | ds terminal menu enable|disable
  ds global node|php <version>
  ds new-node api [24.24.0] [api.test] [http|https] [npm-script]
  ds node use api 22.24.0
@@ -111,7 +111,7 @@ func main() {
 			r.Text, err = stack.ExtraAction(home, args[1], args[2], n, "")
 		}
 	case "version":
-		r.Text = "1.0.0"
+		r.Text = "1.0.1"
 	case "db":
 		req := stack.DBRequest{Action: "schemas"}
 		if len(args) > 1 {

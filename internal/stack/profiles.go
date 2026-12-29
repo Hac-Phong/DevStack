@@ -77,6 +77,26 @@ func profile(home, target string) map[string]any {
 	}
 	return map[string]any{"path": shellPath(), "args": []any{"-NoLogo"}, "overrideName": true, "env": map[string]any{"DEVSTACK_HOME": home, "PATH": filepath.Join(home, "shims") + ";" + home + ";" + string('$') + "{env:PATH}"}}
 }
+
+// Only the installation path is case-insensitive. Keep protecting user changes
+// to profile fields, shell arguments and environment variables.
+func matchesProfile(current any, home, target string) bool {
+	m, ok := current.(map[string]any)
+	if !ok {
+		return false
+	}
+	var installed string
+	if target == "windows" {
+		line, _ := m["commandline"].(string)
+		_, exe, _ := strings.Cut(line, `"`)
+		exe, _, _ = strings.Cut(exe, `"`)
+		installed = filepath.Dir(exe)
+	} else {
+		env, _ := m["env"].(map[string]any)
+		installed, _ = env["DEVSTACK_HOME"].(string)
+	}
+	return strings.EqualFold(installed, home) && reflect.DeepEqual(current, profile(installed, target))
+}
 func findWT(v *hujson.Value) string {
 	list, _ := valueAt(v, "/profiles/list").([]any)
 	for i, entry := range list {
@@ -110,7 +130,7 @@ func updateProfile(home, target string, b, original []byte, restore bool) ([]byt
 		}
 		return valueAt(&v, profilePath)
 	}()
-	if current != nil && !reflect.DeepEqual(current, expected) {
+	if current != nil && !matchesProfile(current, home, target) {
 		return nil, errors.New("Profile DevStack đã được sửa hoặc thuộc bản cài khác. Giữ nguyên cấu hình.")
 	}
 	if restore {
@@ -259,7 +279,7 @@ func configureProfile(home, target, op string) (string, error) {
 			sel = terminalGUID
 			path = findWT(&v)
 		}
-		if path != "" && valueAt(&v, key) == sel && reflect.DeepEqual(valueAt(&v, path), profile(home, target)) {
+		if path != "" && valueAt(&v, key) == sel && matchesProfile(valueAt(&v, path), home, target) {
 			return "Mặc định", nil
 		}
 		if hasBackup {
@@ -334,6 +354,9 @@ func Terminal(home string, args ...string) (string, error) {
 		return "", Shell(home, "")
 	}
 	op := args[0]
+	if op == "path" && len(args) == 2 && args[1] == "status" {
+		return userPathStatus(home)
+	}
 	if op == "path" || op == "menu" {
 		if len(args) != 2 || args[1] != "enable" && args[1] != "disable" {
 			return "", errors.New("Chọn enable hoặc disable")

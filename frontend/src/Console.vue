@@ -36,6 +36,8 @@ const profiles = [
   { name: "VS Code", id: "vscode", icon: Code2 },
 ];
 const statuses = ref<Record<string, string>>({});
+const syncPath = ref(true);
+const pathStatus = ref("");
 const tabs = ref<{ id: string; label: string; ended: boolean }[]>([]);
 const running = new Map<
   string,
@@ -44,6 +46,11 @@ const running = new Map<
 let serial = 0,
   seen = 0;
 async function check() {
+  try {
+    pathStatus.value = await api().Profile("path", "status");
+  } catch (e) {
+    pathStatus.value = String(e);
+  }
   for (const p of profiles) {
     try {
       statuses.value[p.id] =
@@ -54,6 +61,7 @@ async function check() {
   }
 }
 function ask(op: string, target: string) {
+  syncPath.value = op === "default";
   const label =
     profiles.find((p) => p.id === target)?.name ||
     "Windows Terminal và VS Code";
@@ -66,7 +74,7 @@ function ask(op: string, target: string) {
         ? "Khôi phục cấu hình trước đó của " + label + "?"
         : (target === "enable" ? "Bật " : "Gỡ ") +
           (op === "path"
-            ? "thư mục shims trong User PATH"
+            ? "đồng bộ DevStack và shims trong User PATH của tài khoản Windows này"
             : "menu Open in DevStack Terminal cho thư mục") +
           "?";
   confirm.value = { op, target, msg };
@@ -78,8 +86,11 @@ async function apply(op: string, target: string) {
   confirm.value = null;
   try {
     notice.value = await api().Profile(op, target);
+    if (op === "default" && syncPath.value) {
+      notice.value += " " + (await api().Profile("path", "enable"));
+    }
   } catch (e) {
-    problem.value = String(e);
+    problem.value = [notice.value, String(e)].filter(Boolean).join(" ");
   } finally {
     await check();
     busy.value = false;
@@ -209,7 +220,7 @@ async function add(name: string) {
       term.dispose();
     },
   });
-  term.writeln("\x1b[38;5;121mDevStack 1.0.0\x1b[0m  ·  ds env");
+  term.writeln("\x1b[38;5;121mDevStack 1.0.1\x1b[0m  ·  ds env");
   try {
     if (api().NewShell)
       await api().NewShell(id, name, term.cols, term.rows, shell.value);
@@ -294,7 +305,7 @@ onBeforeUnmount(() => {
     >
       <History />
     </button>
-    <button class="outline ml-auto" @click="config = !config">
+    <button class="outline ml-auto" @click="config = !config; if (config) check()">
       <SlidersHorizontal v-if="!config" /><SquareTerminal v-else />{{
         config ? "Về terminal" : "Đặt mặc định"
       }}
@@ -393,10 +404,19 @@ onBeforeUnmount(() => {
     </div>
     <h3>Tích hợp Windows</h3>
     <div class="panel pad">
+      <div class="flex gap-3 items-center">
+        <strong class="grow">CMD và PowerShell</strong>
+        <button class="plain" :disabled="busy" @click="check">Kiểm tra lại</button>
+      </div>
+      <p class="mt-2">{{ pathStatus || "Đang kiểm tra User PATH…" }}</p>
+      <p class="sub mt-2">
+        Profile áp dụng cho tab mới. Khi mở trực tiếp cmd.exe, Windows dùng PATH.
+        Gỡ đồng bộ để khôi phục PATH riêng với profile.
+      </p>
       <div
         class="profile"
         v-for="o in [
-          { id: 'path', label: 'Thêm shims vào User PATH' },
+          { id: 'path', label: 'Đồng bộ DevStack và shims vào User PATH' },
           { id: 'menu', label: 'Mở terminal khi bấm phải thư mục' },
         ]"
         :key="o.id"
@@ -417,6 +437,14 @@ onBeforeUnmount(() => {
     <div class="modal">
       <h2>Xác nhận thay đổi</h2>
       <p class="mt-4">{{ confirm.msg }}</p>
+      <label v-if="confirm.op === 'default'" class="flex items-center gap-2 mt-4">
+        <input type="checkbox" v-model="syncPath" />
+        Đồng bộ User PATH để CMD và PowerShell nhận lệnh ngay khi mở
+      </label>
+      <p v-if="(confirm.op === 'default' && syncPath) || (confirm.op === 'path' && confirm.target === 'enable')" class="sub mt-2">
+        DevStack sẽ sao lưu User PATH và thêm thư mục shims cùng thư mục ứng dụng.
+        Các lệnh này có thể được ưu tiên hơn công cụ khác trong User PATH.
+      </p>
       <div class="flex justify-end gap-2">
         <button class="plain" @click="confirm = null">Hủy</button
         ><button class="primary" @click="apply(confirm.op, confirm.target)">

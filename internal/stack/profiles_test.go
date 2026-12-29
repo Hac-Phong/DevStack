@@ -50,6 +50,29 @@ func TestDefaultProfiles(t *testing.T) {
 		})
 	}
 }
+func TestProfilePathCase(t *testing.T) {
+	for _, target := range []string{"windows", "vscode"} {
+		home := filepath.Join(t.TempDir(), "Dev Stack")
+		updated, err := updateProfile(home, target, []byte("{}"), nil, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err = updateProfile(strings.ToUpper(home), target, updated, nil, false); err != nil {
+			t.Fatal(err)
+		}
+		if _, err = updateProfile(strings.ToUpper(home), target, updated, nil, true); err != nil {
+			t.Fatal(err)
+		}
+		if _, err = updateProfile(home+"2", target, updated, nil, true); err == nil {
+			t.Fatal("different home accepted")
+		}
+		profileData := profile(home, target)
+		profileData["other"] = true
+		if matchesProfile(profileData, strings.ToUpper(home), target) {
+			t.Fatal("external change ignored")
+		}
+	}
+}
 func TestProfileConflicts(t *testing.T) {
 	for _, b := range []string{"{", `{"profiles":{"list":[{"name":"DevStack Terminal","commandline":"another.exe"}]}}`, `{"profiles":{"list":"bad"}}`} {
 		if _, err := updateProfile("root", "windows", []byte(b), nil, false); err == nil {
