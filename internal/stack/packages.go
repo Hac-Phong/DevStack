@@ -23,13 +23,21 @@ var catalogData []byte
 
 type Package struct {
 	Kind, Version, URL, SHA string
-	Installed               bool
+	Installed, Newer        bool
+	Cached                  int64
 }
 
 func (p Package) ID() string  { return p.Kind + "@" + p.Version }
 func (p Package) exe() string { return p.executable(runtime.GOOS) }
 func (p Package) executable(platform string) string {
 	switch p.Kind {
+	case "adminer":
+		return "adminer.php"
+	case "bun", "mailpit", "meilisearch", "minio", "memcached":
+		if platform == "windows" {
+			return p.Kind + ".exe"
+		}
+		return p.Kind
 	case "composer":
 		return "composer.phar"
 	case "pnpm":
@@ -53,14 +61,27 @@ func (e *Engine) packages() []Package {
 	known := map[string]bool{}
 	for i, p := range ps {
 		ps[i].Installed = exists(e.binary(p))
+		if st, err := os.Lstat(e.path("packages", p.cacheName())); err == nil && st.Mode().IsRegular() {
+			ps[i].Cached = st.Size()
+		}
 		known[p.ID()] = true
 	}
-	for _, kind := range []string{"php", "caddy", "mysql", "node", "git", "composer", "heidi", "pnpm", "yarn", "nginx", "apache", "mariadb", "postgres", "redis", "mongodb", "mongosh", "mongotools"} {
+	for _, kind := range []string{"php", "caddy", "mysql", "node", "git", "composer", "heidi", "pnpm", "yarn", "nginx", "apache", "mariadb", "postgres", "redis", "mongodb", "mongosh", "mongotools", "bun", "adminer", "mailpit", "meilisearch", "minio", "memcached"} {
 		dirs, _ := os.ReadDir(e.path("bin", kind))
 		for _, d := range dirs {
 			p := Package{Kind: kind, Version: d.Name(), Installed: true}
 			if d.IsDir() && verRE.MatchString(p.Version) && !known[p.ID()] && exists(e.binary(p)) {
 				ps = append(ps, p)
+			}
+		}
+	}
+	for i, p := range ps {
+		if p.Installed {
+			continue
+		}
+		for _, q := range ps {
+			if q.Kind == p.Kind && q.Installed && versionGreater(p.Version, q.Version) {
+				ps[i].Newer = true
 			}
 		}
 	}
@@ -85,6 +106,13 @@ func (e *Engine) install(id string) error {
 			return nil
 		}
 		zipPath := e.path("packages", p.cacheName())
+		defer e.progress.Store(nil)
+		e.setProgress("Kiểm tra " + id)
+		if exists(zipPath) && !validCache(zipPath, p.SHA) {
+			if err := os.Rename(zipPath, zipPath+"."+token()[:8]+".bad"); err != nil {
+				return err
+			}
+		}
 		if !exists(zipPath) {
 			client := http.Client{Timeout: 12 * time.Minute, CheckRedirect: func(r *http.Request, via []*http.Request) error {
 				if len(via) > 8 || r.URL.Scheme != "https" {
@@ -113,7 +141,7 @@ func (e *Engine) install(id string) error {
 			}
 			defer os.Remove(f.Name())
 			h := sha256.New()
-			_, err = io.Copy(io.MultiWriter(f, h), io.LimitReader(resp.Body, 1024<<20))
+			_, err = io.Copy(io.MultiWriter(f, h, &downloadMeter{engine: e, id: id, total: resp.ContentLength}), io.LimitReader(resp.Body, 1024<<20))
 			ce := f.Close()
 			if err != nil {
 				return err
@@ -128,6 +156,7 @@ func (e *Engine) install(id string) error {
 				return err
 			}
 		}
+		e.setProgress("Xác minh và cài " + id)
 		return e.unpack(p, zipPath)
 	}
 	return fmt.Errorf("Không có %s trong catalog", id)
@@ -159,8 +188,8 @@ func (e *Engine) unpack(p Package, path string) error {
 	}
 	defer os.RemoveAll(stage)
 	switch filepath.Ext(p.URL) {
-	case ".phar":
-		out, er := os.OpenFile(filepath.Join(stage, "composer.phar"), os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+	case ".phar", ".exe", ".php":
+		out, er := os.OpenFile(filepath.Join(stage, p.executable("windows")), os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
 		if er != nil {
 			return er
 		}
@@ -194,7 +223,7 @@ func (e *Engine) unpack(p Package, path string) error {
 			if total > 3<<30 {
 				return errors.New("ZIP quá lớn")
 			}
-			if p.Kind == "mysql" || p.Kind == "node" || web(p.Kind) || extra(p.Kind) || p.Kind == "mongosh" || p.Kind == "mongotools" {
+			if p.Kind == "bun" || p.Kind == "mysql" || p.Kind == "node" || web(p.Kind) || extra(p.Kind) || p.Kind == "mongosh" || p.Kind == "mongotools" {
 				_, name, _ = strings.Cut(name, "/")
 				if name == "" {
 					continue

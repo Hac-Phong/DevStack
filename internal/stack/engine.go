@@ -12,9 +12,11 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 )
 
 type Engine struct {
+	progress  atomic.Pointer[string]
 	home      string
 	mu        sync.Mutex
 	db        *sql.DB
@@ -58,6 +60,12 @@ func New(home string) (*Engine, error) {
 	return e, nil
 }
 func (e *Engine) Do(args []string) (r Result) {
+	if len(args) == 1 && args[0] == "progress" {
+		if p := e.progress.Load(); p != nil {
+			r.Text = *p
+		}
+		return
+	}
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	r.Home = e.home
@@ -208,6 +216,8 @@ func (e *Engine) execute(a []string) (string, error) {
 			return "", err
 		}
 		return "Đã khởi động lại", e.start(id)
+	case "clean-cache":
+		return e.cleanCache()
 	case "install":
 		if id == "stack" || id == "default" {
 			c, err := load(e.home)

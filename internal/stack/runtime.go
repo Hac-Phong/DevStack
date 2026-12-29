@@ -13,7 +13,7 @@ import (
 	"strings"
 )
 
-var tools = map[string]string{"node": "node", "npm": "node", "npx": "node", "pnpm": "pnpm", "yarn": "yarn", "composer": "composer", "php": "php", "git": "git", "mysql": "mysql", "mysqldump": "mysql"}
+var tools = map[string]string{"node": "node", "npm": "node", "npx": "node", "pnpm": "pnpm", "yarn": "yarn", "composer": "composer", "php": "php", "git": "git", "mysql": "mysql", "mysqldump": "mysql", "bun": "bun", "mailpit": "mailpit", "meilisearch": "meilisearch", "adminer": "adminer", "memcached": "memcached", "minio": "minio"}
 
 func versionGreater(a, b string) bool {
 	aa, bb := strings.Split(a, "."), strings.Split(b, ".")
@@ -138,6 +138,31 @@ func resolve(home, cwd, tool string, args []string) (*exec.Cmd, error) {
 	prefix := []string{}
 	var exe string
 	switch tool {
+	case "bun", "mailpit", "meilisearch", "memcached", "minio":
+		exe = filepath.Join(d, exeName(tool))
+		if len(args) == 0 {
+			switch tool {
+			case "mailpit":
+				prefix = []string{"--listen", "127.0.0.1:8025", "--smtp", "127.0.0.1:1025"}
+			case "meilisearch":
+				prefix = []string{"--http-addr", "127.0.0.1:7700", "--db-path", filepath.Join(home, "data", "meilisearch")}
+			case "memcached":
+				prefix = []string{"-l", "127.0.0.1"}
+			case "minio":
+				prefix = []string{"server", "--address", "127.0.0.1:9010", "--console-address", "127.0.0.1:9011", filepath.Join(home, "data", "minio")}
+			}
+		}
+	case "adminer":
+		php, err := dir("php")
+		if err != nil {
+			return nil, err
+		}
+		ini, err := phpConfig(home, php, p.Name)
+		if err != nil {
+			return nil, err
+		}
+		exe = filepath.Join(php, exeName("php"))
+		prefix = []string{"-c", ini, "-S", "127.0.0.1:9080", filepath.Join(d, "adminer.php")}
 	case "node", "npm", "npx", "pnpm", "yarn":
 		node, err := dir("node")
 		if err != nil {

@@ -92,6 +92,8 @@ type Service = {
   PID: number;
 };
 type Package = {
+  Cached: number;
+  Newer: boolean;
   Kind: string;
   Version: string;
   Installed: boolean;
@@ -153,6 +155,9 @@ declare global {
   }
 }
 const titles = {
+  bun: "Bun", mailpit: "Mailpit · SMTP và hộp thư thử",
+  meilisearch: "Meilisearch", adminer: "Adminer · cần PHP",
+  minio: "MinIO · cục bộ", memcached: "Memcached · cục bộ",
   node: "Node.js + npm + npx",
   pnpm: "pnpm · cần Node.js",
   yarn: "Yarn · cần Node.js",
@@ -341,6 +346,12 @@ const labels: Record<string, string> = {
 };
 const versions = (kind: string) =>
   packages.value.filter((p) => p.Kind === kind);
+const packageFilter = ref(""), installedOnly = ref(false);
+const packageGroups = computed(() => Object.keys(titles).filter(k =>
+  (k + " " + titles[k]).toLowerCase().includes(packageFilter.value.toLowerCase().trim())
+  && versions(k).some(p => !installedOnly.value || p.Installed)));
+const cacheSize = computed(() => packages.value.reduce((n,p) =>
+  n + (p.Installed && p.Cached ? p.Cached : 0),0));
 const url = (p: Project) => {
   const port = p.HTTPS ? data.value?.Config.HTTPS : data.value?.Config.HTTP;
   return (
@@ -410,6 +421,12 @@ async function act(title: string, ...args: string[]) {
   failure.value = "";
   notice.value = "";
   revision++;
+  const progress = args[0] === "install" ? window.setInterval(async () => {
+    try {
+      const r = await request(["progress"]);
+      if (r.Text && busy.value) busy.value = r.Text;
+    } catch { /* The installation request reports the final result. */ }
+  }, 650) : undefined;
   try {
     const r = await request(args);
     if (r.Config && r.Packages) data.value = r;
@@ -423,6 +440,7 @@ async function act(title: string, ...args: string[]) {
     failure.value = String(e);
     return false;
   } finally {
+    clearInterval(progress);
     busy.value = "";
   }
 }
@@ -563,6 +581,7 @@ function showLog(name: string) {
 }
 async function confirmAction(cmd: string) {
   const messages: Record<string, string> = {
+    "clean-cache": "Xóa bộ cài đã xác minh trong packages của các gói đã cài? Tệp đang dùng trong bin được giữ nguyên.",
     "hosts-apply":
       "Đồng bộ các tên miền vừa xem vào hosts? Windows sẽ yêu cầu quyền quản trị cho ds.exe. DevStack lưu bản sao trước khi ghi.",
     trust:
@@ -1107,33 +1126,27 @@ onBeforeUnmount(() => {
             Các gói Windows x64 được kiểm tra SHA-256 trước khi giải nén. Mỗi
             phiên bản nằm trong thư mục riêng.
           </p>
+          <div class="flex gap-3 items-center flex-wrap my-4">
+            <input class="flex-1 min-w-40" type="search" placeholder="Tìm gói…" aria-label="Tìm gói" v-model="packageFilter" />
+            <label><input type="checkbox" v-model="installedOnly" /> Đã cài</label>
+            <button class="outline" :disabled="!cacheSize || !!busy" @click="confirmAction('clean-cache')">Dọn bộ cài · {{ (cacheSize / 1048576).toFixed(1) }} MiB</button>
+          </div>
+          <details class="panel pad mb-4">
+            <summary class="cursor-pointer">Công cụ Terminal và gói cục bộ</summary>
+            <p>Sau khi cài, mở Terminal mới và chạy bun, mailpit (8025), meilisearch (7700) hoặc adminer (9080). Nhấn Ctrl+C để dừng.</p>
+            <p>Với bản Windows tin cậy do bạn cung cấp, đặt minio.exe hoặc memcached.exe trong bin/&lt;tên&gt;/&lt;phiên-bản&gt;/ và mở Terminal mới.</p>
+          </details>
+          <p v-if="!packageGroups.length" class="empty">Không có gói phù hợp.</p>
           <template
-            v-for="k in [
-              'node',
-              'pnpm',
-              'yarn',
-              'php',
-              'composer',
-              'git',
-              'mysql',
-              'heidi',
-              'caddy',
-              'nginx',
-              'apache',
-              'mariadb',
-              'postgres',
-              'redis',
-              'mongodb',
-              'mongosh',
-              'mongotools',
-            ]"
+            v-for="k in packageGroups"
             :key="k"
           >
             <h3>
               {{ titles[k] }}
             </h3>
             <div class="panel">
-              <div class="row" v-for="p in versions(k)" :key="p.Version">
+              <div class="row" v-for="p in versions(k).filter(x => !installedOnly || x.Installed)" :key="p.Version">
+                <span v-if="p.Newer" class="badge running">Bản mới</span>
                 <Box /><strong>{{ p.Version }}</strong
                 ><span class="sub">{{
                   p.URL ? "Windows x64" : "Gói cục bộ"
