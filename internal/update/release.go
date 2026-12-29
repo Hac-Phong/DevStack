@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -19,7 +20,7 @@ import (
 	"golang.org/x/mod/semver"
 )
 
-const Current = "v0.9.5-beta"
+const Current = "v1.0.0"
 const repository = "repos/Hac-Phong/DevStack/releases"
 const maxZIP = 96 << 20
 
@@ -79,12 +80,12 @@ func selectRelease(list []release, channel, current string) (Info, error) {
 	return info, errors.New("Bản phát hành chưa có ZIP Windows x64. Hãy thử lại sau.")
 }
 
-func github(ctx context.Context, home string, output io.Writer, args ...string) error {
+func githubCLI(ctx context.Context, home string, output io.Writer, args ...string) error {
 	cli := filepath.Join(home, "tools", "github-cli", "gh.exe")
 	if _, err := os.Stat(cli); os.IsNotExist(err) {
 		cli, err = exec.LookPath("gh.exe")
 		if err != nil {
-			return errors.New("Cần GitHub CLI để đọc kho riêng tư. Cài gh và chạy gh auth login.")
+			return errors.New("GitHub giới hạn truy cập hoặc kho riêng tư. Thử lại sau hoặc đăng nhập GitHub CLI.")
 		}
 	}
 	cmd := exec.CommandContext(ctx, cli, append([]string{"api", "--hostname", "github.com"}, args...)...)
@@ -101,12 +102,73 @@ func github(ctx context.Context, home string, output io.Writer, args ...string) 
 	return nil
 }
 
+// Request only fixed API paths. Never send credentials with public requests.
+func publicGET(ctx context.Context, path, accept string) (*http.Response, error) {
+	req, err := http.NewRequestWithContext(ctx, "GET", "https://api.github.com/"+path, nil)
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Accept", accept)
+	req.Header.Set("User-Agent", "DevStack/"+Current)
+	client := &http.Client{CheckRedirect: func(r *http.Request, via []*http.Request) error {
+		if len(via) > 5 || r.URL.Scheme != "https" {
+			return http.ErrUseLastResponse
+		}
+		return nil
+	}}
+	resp, err := client.Do(req)
+	if err != nil {
+		return nil, errors.New("Không kết nối được GitHub Releases")
+	}
+	if resp.StatusCode == http.StatusOK {
+		return resp, nil
+	}
+	resp.Body.Close()
+	switch resp.StatusCode {
+	case http.StatusForbidden, http.StatusUnauthorized, http.StatusNotFound, http.StatusTooManyRequests:
+		return nil, nil // authenticated CLI fallback
+	}
+	return nil, fmt.Errorf("GitHub HTTP %d", resp.StatusCode)
+}
+
+func listReleases(ctx context.Context, home string) ([]release, error) {
+	var all []release
+	for page := 1; page <= 100; page++ {
+		resp, err := publicGET(ctx, fmt.Sprintf("%s?per_page=100&page=%d", repository, page), "application/vnd.github+json")
+		if err != nil {
+			return nil, err
+		}
+		if resp == nil {
+			return listWithCLI(ctx, home)
+		}
+		var batch []release
+		err = json.NewDecoder(io.LimitReader(resp.Body, 16<<20)).Decode(&batch)
+		resp.Body.Close()
+		if err != nil {
+			return nil, err
+		}
+		all = append(all, batch...)
+		if len(batch) < 100 {
+			return all, nil
+		}
+	}
+	return nil, errors.New("Danh sách phiên bản quá dài")
+}
+
 func Check(home, channel string) (Info, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	var buf bytes.Buffer
-	if err := github(ctx, home, &buf, "--paginate", repository+"?per_page=100"); err != nil {
+	all, err := listReleases(ctx, home)
+	if err != nil {
 		return Info{}, err
+	}
+	return selectRelease(all, channel, Current)
+}
+
+func listWithCLI(ctx context.Context, home string) ([]release, error) {
+	var buf bytes.Buffer
+	if err := githubCLI(ctx, home, &buf, "--paginate", repository+"?per_page=100"); err != nil {
+		return nil, err
 	}
 	dec := json.NewDecoder(&buf)
 	var all []release
@@ -115,11 +177,11 @@ func Check(home, channel string) (Info, error) {
 		if err := dec.Decode(&page); err == io.EOF {
 			break
 		} else if err != nil {
-			return Info{}, err
+			return nil, err
 		}
 		all = append(all, page...)
 	}
-	return selectRelease(all, channel, Current)
+	return all, nil
 }
 
 type limitedWriter struct {
@@ -174,7 +236,16 @@ func fetch(home string, info Info) (string, error) {
 	defer cancel()
 	h := sha256.New()
 	writer := &limitedWriter{io.MultiWriter(f, h), info.Size}
-	err = github(ctx, home, writer, "-H", "Accept: application/octet-stream", fmt.Sprintf("%s/assets/%d", repository, info.id))
+	path := fmt.Sprintf("%s/assets/%d", repository, info.id)
+	resp, err := publicGET(ctx, path, "application/octet-stream")
+	if err == nil {
+		if resp == nil {
+			err = githubCLI(ctx, home, writer, "-H", "Accept: application/octet-stream", path)
+		} else {
+			_, err = io.Copy(writer, resp.Body)
+			resp.Body.Close()
+		}
+	}
 	if err = errors.Join(err, f.Close()); err != nil {
 		return "", err
 	}

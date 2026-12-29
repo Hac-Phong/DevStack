@@ -209,7 +209,7 @@ async function add(name: string) {
       term.dispose();
     },
   });
-  term.writeln("\x1b[38;5;121mDevStack 0.9.5\x1b[0m  ·  ds env");
+  term.writeln("\x1b[38;5;121mDevStack 1.0.0\x1b[0m  ·  ds env");
   try {
     if (api().NewShell)
       await api().NewShell(id, name, term.cols, term.rows, shell.value);

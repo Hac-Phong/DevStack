@@ -9,8 +9,9 @@ import (
 	"strings"
 )
 
-const help = `DevStack 0.9.5 beta · Windows x64
- ds project <name> | ds run <name> <php|node|npm|composer|git> [args]
+const help = `DevStack 1.0.0 · Windows x64
+ ds project <name> | ds run <name|-> <tool> [args]
+ ds run - <bun|mailpit|meilisearch|adminer|minio|memcached> [args]
  ds engine mariadb|postgres|redis|mongodb <version> <port> | ds engine redis off
  ds engine apache|nginx <version> | ds engine caddy
  ds port <service> <old> <new> | ds switch-php <version>
@@ -69,9 +70,13 @@ func main() {
 		}
 	case "run":
 		if len(args) < 3 {
-			err = fmt.Errorf("ds run <project> <tool> [args]")
+			err = fmt.Errorf("ds run <project|-> <tool> [args]")
 		} else {
-			err = stack.RunIn(home, args[1], args[2], args[3:])
+			project := args[1]
+			if project == "-" {
+				project = ""
+			}
+			err = stack.RunIn(home, project, args[2], args[3:])
 		}
 	case "dbx":
 		if len(args) == 5 && args[2] == "backup" || len(args) == 6 && args[2] == "restore" && args[5] == "--confirm" {
@@ -106,7 +111,7 @@ func main() {
 			r.Text, err = stack.ExtraAction(home, args[1], args[2], n, "")
 		}
 	case "version":
-		r.Text = "0.9.5"
+		r.Text = "1.0.0"
 	case "db":
 		req := stack.DBRequest{Action: "schemas"}
 		if len(args) > 1 {

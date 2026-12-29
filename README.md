@@ -1,9 +1,20 @@
-# DevStack 0.9.5 beta · Windows 10/11 x64
+# DevStack 1.0.0 · Windows 10/11 x64
+
+## Bắt đầu với 1.0.0
+
+- Tải từ [GitHub Releases](https://github.com/Hac-Phong/DevStack/releases). Dùng **setup-x64.exe** để cài cho tài khoản hiện tại hoặc giải nén **windows-x64.zip** vào thư mục có quyền ghi và mở `DevStack.exe`. Cần WebView2 Runtime. Bản phát hành này chưa ký Authenticode. So sánh kết quả `Get-FileHash` với SHA-256 trên Releases.
+- Đang dùng bản portable 0.9.5 beta thì mở **Cập nhật → Kiểm tra ngay** và cài ngay tại đó. Cài sang thư mục khác sẽ tạo môi trường độc lập. Sao lưu dự án, cấu hình và xuất cơ sở dữ liệu trước khi chuyển máy. Bộ gỡ giữ lại các thư mục dữ liệu tự tạo.
+- Nhấn **Ctrl+K** để tìm trang, nhật ký hoặc dự án, gõ tiếng Việt có dấu hoặc không dấu. Chọn bằng ↑ ↓ và Enter, đóng bằng Esc. Tổng quan hiển thị CPU, RAM của dịch vụ và dự án gần đây. Có thể đổi tiếng Việt và tiếng Anh cho thanh điều hướng và phần tổng quan.
+- Nhấn **Ctrl+Shift+N** để tạo dự án. Có thêm Symfony và CodeIgniter 4. Cài PHP và Composer cho mẫu PHP framework, Node.js cho các mẫu JavaScript. Composer và npm có thể chạy mã cài đặt của gói. Chỉ dùng nguồn tin cậy. Cài Git nếu chọn khởi tạo kho.
+- **Tạo database** cần MySQL đang chạy và tên database mới. Tài khoản riêng được cấp SELECT, INSERT, UPDATE và DELETE trong database đó. Thực hiện migration bằng tài khoản có quyền thay đổi cấu trúc. Kiểm tra `.env` hoặc `.env.local` với Symfony trước khi chạy. Hoàn tất cấu hình WordPress qua trình cài của WordPress. Nếu bước cấu hình sau tạo dự án thất bại, kiểm tra thư mục và database trước khi thử lại.
+- Trong trình quản lý database, chọn MySQL hoặc MariaDB cục bộ đã bật. Bôi đen SQL rồi nhấn **Ctrl+Enter** để chạy riêng đoạn chọn. Nếu không chọn, lệnh áp dụng cho toàn bộ nội dung. Mở khóa và xác nhận khi ghi. Tài khoản và một số tiện ích quản trị chỉ hỗ trợ MySQL.
+- Trong **Kho gói**, tìm Bun, Mailpit, Meilisearch và Adminer. Dọn bộ nhớ đệm chỉ xóa bản tải khớp mã băm của gói đã cài. Nếu tải lỗi, chọn cài lại. Trong Terminal, dùng `ds run - bun --version`, `ds run - mailpit` (web 8025, SMTP 1025), `ds run - meilisearch` (7700) hoặc `ds run - adminer` (9080, cần PHP). Mặc định các dịch vụ này nghe trên 127.0.0.1. Dừng bằng Ctrl+C.
+- MinIO và Memcached dùng tệp Windows do bạn cung cấp và xác minh. Đặt vào `bin/minio/<phiên bản>/minio.exe` hoặc `bin/memcached/<phiên bản>/memcached.exe`, dùng phiên bản dạng x.y.z. Chạy `ds run - minio` hoặc `ds run - memcached`. Đặt thông tin đăng nhập riêng cho MinIO trước khi dùng.
 
 ## 0.9.5 beta · Cập nhật từ GitHub Releases
 
 - Vào **Cập nhật** để xem phiên bản đang dùng, ghi chú phát hành và kích thước ZIP. DevStack kiểm tra khi mở và sau mỗi 6 giờ. Có thể tắt tự kiểm tra hoặc bấm **Kiểm tra ngay**. Kênh Stable chỉ nhận bản chính thức. Beta nhận cả bản thử nghiệm và bản chính thức. Đổi kênh không hạ phiên bản.
-- Kho `Hac-Phong/DevStack` hiện là kho riêng tư. Cần [GitHub CLI](https://cli.github.com/) đã đăng nhập tài khoản có quyền đọc kho. DevStack tìm `tools/github-cli/gh.exe` dưới thư mục ứng dụng rồi tìm `gh.exe` trong PATH. Nếu cần, chạy `gh auth login --hostname github.com` từ Terminal. ZIP không kèm GitHub CLI. Ứng dụng gọi `gh api` và không yêu cầu dán token vào giao diện.
+- Từ 1.0.0, DevStack kiểm tra và tải bản phát hành công khai trực tiếp từ GitHub. Nếu GitHub giới hạn lượt truy cập hoặc kho chuyển sang riêng tư, DevStack có thể dùng [GitHub CLI](https://cli.github.com/) đã đăng nhập. Bản 0.9.5 beta cần GitHub CLI để nâng cấp tự động. DevStack tìm `tools/github-cli/gh.exe` trong thư mục ứng dụng rồi tìm `gh.exe` trong PATH. ZIP không kèm GitHub CLI.
 - Lưu công việc trong Terminal trước khi bấm **Cài đặt và mở lại**. DevStack kiểm tra lại phiên bản, kích thước và SHA-256 do GitHub cung cấp. Sau khi tải xong, ứng dụng dừng dịch vụ, thoát, lưu các tệp ứng dụng cũ vào `updates/<phiên bản cũ>-<mã>/backup` rồi thay tệp và mở lại theo chính sách khởi động. Các thư mục config, data, bin, packages và www không thuộc gói cập nhật.
 - Nếu thay tệp lỗi, CLI trả sai phiên bản hoặc giao diện mới không phản hồi trong 60 giây, bộ cập nhật thử khôi phục tệp cũ. Khi cần phục hồi thủ công, thoát hẳn ứng dụng và bộ quản lý rồi chép các tệp ở cấp gốc của thư mục backup vào thư mục cài đặt. Xem `error.txt` trong thư mục cập nhật nếu có. Bản sao lưu này chỉ chứa ứng dụng, hãy sao lưu dự án và cơ sở dữ liệu riêng.
 - Nếu nâng từ 0.9.4 trở xuống, thay hai tệp EXE thủ công một lần sau khi thoát hẳn. Các lần nâng cấp tiếp theo có thể thực hiện ngay trong DevStack.
@@ -290,9 +301,9 @@ Kết nối 127.0.0.1, cổng mặc định 3306. Mật khẩu root ngẫu nhiê
 
 ## Phát hành trên GitHub
 
-Đổi `VERSION` ở thư mục gốc thành phiên bản cao hơn, ví dụ `0.9.4-beta`, `0.9.4-rc.1` hoặc `0.9.4`, rồi đẩy thay đổi lên `main`. Không thêm chữ `v` và không cần tạo tag. Khi chạy `build.ps1`, script đồng bộ phiên bản trong mã nguồn, giao diện, manifest và tiêu đề README. Có thể chạy riêng `./scripts/Sync-Version.ps1` trước khi commit để lưu các thay đổi này.
+Đổi `VERSION` ở thư mục gốc thành phiên bản cao hơn, ví dụ `1.0.1-beta`, `1.0.1-rc.1` hoặc `1.0.1`, rồi đẩy thay đổi lên `main`. Không thêm chữ `v` và không cần tạo tag. Khi chạy `build.ps1`, script đồng bộ phiên bản trong mã nguồn, giao diện, manifest và tiêu đề README. Có thể chạy riêng `./scripts/Sync-Version.ps1` trước khi commit để lưu các thay đổi này.
 
-Sau khi kiểm thử và build thành công, GitHub Actions tự tạo tag trỏ đến commit đã build và đưa ZIP Windows x64 cùng mã SHA-256 lên Releases. Phiên bản có hậu tố như `-beta` là Pre-release. Phiên bản bằng hoặc thấp hơn bản đã phát hành được bỏ qua. Các nhánh khác chỉ tạo bản build. Nếu bước phát hành lỗi, có thể chạy lại trong Actions trên `main`.
+Sau khi kiểm thử và build thành công, GitHub Actions tự tạo tag trỏ đến commit đã build và đưa ZIP portable và bộ cài Windows x64 (Inno Setup 6) cùng mã SHA-256 từng tệp lên Releases. Phiên bản có hậu tố như `-beta` là Pre-release. Phiên bản bằng hoặc thấp hơn bản đã phát hành được bỏ qua. Các nhánh khác chỉ tạo bản build. Nếu bước phát hành lỗi, có thể chạy lại trong Actions trên `main`.
 
 ## Bản đồ mã nguồn
 

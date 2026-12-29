@@ -15,6 +15,8 @@ jobs:
     outputs:
       artifact: ${{ steps.zip.outputs.artifact-id }}
       digest: ${{ steps.zip.outputs.artifact-digest }}
+      setup_id: ${{ steps.setup.outputs.artifact-id }}
+      setup_digest: ${{ steps.setup.outputs.artifact-digest }}
       version: ${{ steps.version.outputs.version }}
     steps:
       - uses: actions/checkout@v6
@@ -39,6 +41,16 @@ jobs:
             throw 'ds.exe version does not match VERSION'
           }
           "version=$version" >> $env:GITHUB_OUTPUT
+      - name: Build installer and test install, upgrade and uninstall
+        shell: pwsh
+        run: ./.github/scripts/Installer.ps1
+      - uses: actions/upload-artifact@v6
+        id: setup
+        with:
+          name: DevStack-Setup-windows-x64
+          path: release/installer/*.exe
+          if-no-files-found: error
+          overwrite: true
       - uses: actions/upload-artifact@v6
         id: zip
         with:
@@ -67,4 +79,6 @@ jobs:
           GH_REPO: ${{ github.repository }}
           ARTIFACT_ID: ${{ needs.build.outputs.artifact }}
           ARTIFACT_DIGEST: ${{ needs.build.outputs.digest }}
+          SETUP_ID: ${{ needs.build.outputs.setup_id }}
+          SETUP_DIGEST: ${{ needs.build.outputs.setup_digest }}
         run: ./.github/scripts/Publish.ps1

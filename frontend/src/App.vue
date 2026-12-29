@@ -701,7 +701,7 @@ onBeforeUnmount(() => {
   <div class="shell" :class="{ compact, night: dark }">
     <div v-if="compact" class="mini">
       <div class="heading">
-        <h2>DevStack <span class="sub">0.9.5</span></h2>
+        <h2>DevStack <span class="sub">1.0.0</span></h2>
         <button class="outline" @click="resize(false)">
           <Maximize2 />{{ tr("Mở rộng", "Expand") }}
         </button>
@@ -775,7 +775,7 @@ onBeforeUnmount(() => {
       </button>
       <footer>
         <i :class="{ on: data && !data.Error }"></i>
-        {{ data ? tr("Máy cục bộ","Local") : tr("Đang kết nối","Connecting") }} <span>0.9.5</span>
+        {{ data ? tr("Máy cục bộ","Local") : tr("Đang kết nối","Connecting") }} <span>1.0.0</span>
       </footer>
     </aside>
     <main v-show="!compact">

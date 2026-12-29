@@ -27,6 +27,13 @@ $hash = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLowerInvariant()
 if ($hash -ne ($env:ARTIFACT_DIGEST -replace '^sha256:', '')) {
     throw 'Downloaded ZIP does not match the tested build'
 }
+$setup = "DevStack-$tag-setup-x64.exe"
+gh api "repos/$repo/actions/artifacts/$env:SETUP_ID/zip" > setup-artifact.zip
+if ((Get-FileHash setup-artifact.zip).Hash -ne ($env:SETUP_DIGEST -replace '^sha256:', '')) {
+    throw 'Downloaded installer artifact does not match the tested build'
+}
+Expand-Archive -LiteralPath setup-artifact.zip -DestinationPath installer
+$setupHash = (Get-FileHash -LiteralPath "installer/$setup").Hash.ToLowerInvariant()
 $options = @()
 if ($version.PreReleaseLabel) { $options += '--prerelease' }
 $highlights = ''
@@ -36,9 +43,12 @@ $notes = @"
 $highlights
 
 Tải **$zip**, giải nén và chạy DevStack.exe. Giữ ds.exe trong cùng thư mục.
+Hoặc dùng **$setup** để cài cho tài khoản Windows hiện tại.
 
 [Kiểm thử và build Windows x64]($env:GITHUB_SERVER_URL/$repo/actions/runs/$env:GITHUB_RUN_ID)
 
-SHA-256: $hash
+SHA-256 ZIP · $hash
+
+SHA-256 Setup · $setupHash
 "@
-gh release create $tag $zip --target $env:GITHUB_SHA --title "DevStack $version · Windows x64" --notes $notes @options
+gh release create $tag $zip "installer/$setup" --target $env:GITHUB_SHA --title "DevStack $version · Windows x64" --notes $notes @options
