@@ -2,6 +2,7 @@
 import { computed, ref, onMounted, onBeforeUnmount, nextTick } from "vue";
 import {
   Layers3,
+  Search,
   Moon,
   Sun,
   Minimize2,
@@ -40,16 +41,18 @@ import {
   CircleAlert,
 } from "lucide-vue-next";
 import MySQLAccess from "./MySQLAccess.vue";
-import Console from "./Console.vue";
 import Health from "./Health.vue";
 import Updates from "./Updates.vue";
 import type { UpdateInfo } from "./Updates.vue";
 import { defineAsyncComponent } from "vue";
+const Console = defineAsyncComponent(() => import("./Console.vue"));
+const terminalLoaded = ref(false);
 const Management = defineAsyncComponent(() => import("./Management.vue"));
 const Databases = defineAsyncComponent(() => import("./Databases.vue"));
 const launch = ref({ name: "", id: 0 }),
   dbLaunch = ref({ name: "", id: 0 });
 function terminal(name: string) {
+  rememberProject(name);
   launch.value = { name, id: launch.value.id + 1 };
   change(5);
 }
@@ -85,6 +88,8 @@ type Settings = {
   MySQL: string;
 };
 type Service = {
+  CPU: number;
+  RAM: number;
   ID: string;
   Kind: string;
   Version: string;
@@ -231,6 +236,18 @@ const projects = computed(() => data.value?.Config.Projects || []),
   services = computed(() => data.value?.Services || []),
   packages = computed(() => data.value?.Packages || []);
 const running = computed(() => services.value.filter((s) => s.PID).length);
+const usage = computed(() => ({
+  cpu: services.value.reduce((v,s) => v + (s.CPU || 0),0).toFixed(1),
+  memory: (services.value.reduce((v,s) => v + (s.RAM || 0),0) / 1048576).toFixed(1),
+}));
+const recentNames = ref((localStorage.getItem("ds-recent") || "").split(",").filter(Boolean));
+const recent = computed(() => recentNames.value.map(n => projects.value.find(p => p.Name === n))
+  .filter((p): p is Project => !!p).slice(0,4));
+function rememberProject(name: string) {
+  if (!name || !projects.value.some(p => p.Name === name)) return;
+  recentNames.value = [name, ...recentNames.value.filter(n => n !== name)].slice(0,8);
+  localStorage.setItem("ds-recent",recentNames.value.join(","));
+}
 const compact = ref(false),
   dark = ref(localStorage.getItem("ds-theme") === "night"),
   en = ref(localStorage.getItem("ds-lang") === "en"),
@@ -458,6 +475,7 @@ function change(i: number) {
   if (compact.value) void resize(false);
   if (i !== page.value) notice.value = "";
   page.value = i;
+  if (i === 5) terminalLoaded.value = true;
   document.querySelector("main")?.scrollTo(0, 0);
   failure.value = "";
   detail.value = "";
@@ -573,6 +591,7 @@ async function save() {
 async function open(name: string) {
   const error = await api().Open(name);
   if (error) failure.value = error;
+  else rememberProject(name.split(":")[1]);
 }
 function showLog(name: string) {
   paused.value = false;
@@ -609,6 +628,53 @@ async function agree() {
   }
   await act("Đang cập nhật", confirmCmd.value);
 }
+const palette = ref(false), searchText = ref(""), cursor = ref(0);
+const searchBox = ref<HTMLInputElement>();
+const normalize = (s: string) => s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").replaceAll("đ","d");
+const commands = computed(() => [
+  ...nav.map(([label], i) => ({ title: tr(label,english[i]), hint: tr(english[i],label), run: () => change(i) })),
+  { title: tr("Tạo dự án","New project"), hint: "Ctrl+Shift+N", run: () => edit() },
+  { title: tr("Sáng / tối","Toggle theme"), hint:"Theme", run: theme },
+  ...projects.value.flatMap(p => [
+    {title: p.Domain, hint: tr("Mở website","Open website"), run: () => open("url:" + p.Name)},
+    {title: p.Name, hint: "Terminal", run: () => terminal(p.Name)},
+    {title: p.Name, hint: "VS Code", run: () => open("code:" + p.Name)},
+  ]),
+  ...services.value.map(s => ({title: s.ID, hint: tr("Nhật ký","Logs"), run: () => showLog(s.ID)})),
+].filter(x => normalize(x.title+" "+x.hint).includes(normalize(searchText.value.trim()))));
+async function togglePalette() {
+  if (busy.value || popup.value || detail.value || compact.value || document.querySelector(".shade:not(.palette)")) return;
+  searchText.value = "";
+  cursor.value = 0;
+  palette.value = !palette.value;
+  await nextTick();
+  searchBox.value?.focus();
+}
+function selectCommand(index: number) {
+  const c=commands.value[index];
+  if (!c) return;
+  palette.value=false;
+  c.run();
+}
+function shortcuts(event: KeyboardEvent) {
+  if (event.isComposing) return;
+  if (event.ctrlKey && event.key.toLowerCase() === "k") {
+    event.preventDefault();
+    void togglePalette();
+  } else if (palette.value) {
+    if (event.key==="Escape") palette.value=false;
+    if (event.key==="Enter") {event.preventDefault();selectCommand(cursor.value);}
+    if (event.key==="ArrowDown" || event.key==="ArrowUp") {
+      event.preventDefault();
+      const n=commands.value.length || 1;
+      cursor.value=(cursor.value+(event.key==="ArrowDown"?1:-1)+n)%n;
+      nextTick(()=>document.querySelector(".palette .chosen")?.scrollIntoView({block:"nearest"}));
+    }
+  } else if (event.ctrlKey && event.shiftKey && event.key.toLowerCase()==="n" && !busy.value && !document.querySelector(".shade")) {
+    event.preventDefault();
+    edit();
+  }
+}
 let offTray: (() => void) | undefined;
 const newTag = ref(""), updateResult = ref("");
 onMounted(async () => {
@@ -617,11 +683,15 @@ onMounted(async () => {
     if (updateResult.value) change(12);
   } catch (e) { failure.value = String(e); }
   offTray = window.runtime?.EventsOn?.("tray-terminal", () => terminal(""));
+  window.addEventListener("keydown",shortcuts,true);
   refresh();
-  interval = window.setInterval(refresh, 2200);
+  interval = window.setInterval(() => {
+    if (!document.hidden) void refresh();
+  }, 2200);
 });
 onBeforeUnmount(() => {
   offTray?.();
+  window.removeEventListener("keydown",shortcuts,true);
   clearInterval(interval);
   clearTimeout(timeout);
 });
@@ -685,7 +755,7 @@ onBeforeUnmount(() => {
       <div class="brand">
         <span><Layers3 :size="22" /></span>DevStack
       </div>
-      <small>{{ tr("KHÔNG GIAN LÀM VIỆC", "WORKSPACE") }}</small>
+      <button class="palette-launch" @click="togglePalette"><Search/>{{ tr("Tìm nhanh","Search") }}<kbd>Ctrl K</kbd></button>
       <button
         v-for="([label, icon], i) in nav"
         :key="i"
@@ -705,7 +775,7 @@ onBeforeUnmount(() => {
       </button>
       <footer>
         <i :class="{ on: data && !data.Error }"></i>
-        {{ data ? "Máy cục bộ" : "Đang kết nối" }} <span>0.9.5</span>
+        {{ data ? tr("Máy cục bộ","Local") : tr("Đang kết nối","Connecting") }} <span>0.9.5</span>
       </footer>
     </aside>
     <main v-show="!compact">
@@ -743,7 +813,7 @@ onBeforeUnmount(() => {
         <div class="heading">
           <h1>{{ en ? english[page] : nav[page][0] }}</h1>
           <span v-if="page === 0" class="sub"
-            >{{ running }} / {{ services.length }} dịch vụ đang chạy</span
+            >{{ running }} / {{ services.length }} {{ tr("dịch vụ đang chạy","services running") }}</span
           >
         </div>
         <template v-if="page === 0">
@@ -755,19 +825,19 @@ onBeforeUnmount(() => {
               <div
                 class="flex gap-2 items-center text-xs text-emerald-200 font-semibold tracking-wider"
               >
-                <Activity /> MÔI TRƯỜNG LOCAL
+                <Activity /> {{ tr("MÔI TRƯỜNG LOCAL","LOCAL ENVIRONMENT") }}
               </div>
               <h2>
                 {{
                   running
                     ? healthy === services.length
-                      ? "Đang hoạt động"
-                      : "Đang chạy một phần"
+                      ? tr("Đang hoạt động","Running")
+                      : tr("Đang chạy một phần","Partially running")
                     : needsInstall
-                      ? "Cài đặt môi trường"
+                      ? tr("Cài đặt môi trường","Install environment")
                       : services.length
-                        ? "Sẵn sàng khởi động"
-                        : "Thiết lập lần đầu"
+                        ? tr("Sẵn sàng khởi động","Ready to start")
+                        : tr("Thiết lập lần đầu","First setup")
                 }}
               </h2>
               <div class="flex gap-2">
@@ -850,6 +920,15 @@ onBeforeUnmount(() => {
               />
             </svg>
           </div>
+          <div class="panel metrics mt-4">
+            <button @click="change(7)" :title="tr('CPU tính theo một lõi','CPU relative to one core')"><Gauge/>CPU <strong>{{ usage.cpu }}%</strong></button>
+            <button @click="change(7)"><HardDrive/>RAM <strong>{{ usage.memory }} MiB</strong></button>
+            <button @click="change(1)"><FolderKanban/>{{ tr("Dự án","Projects") }} <strong>{{ projects.length }}</strong></button>
+          </div>
+          <div v-if="recent.length" class="flex flex-wrap items-center gap-2 mt-4">
+            <span class="sub">{{ tr("Gần đây","Recent") }}</span>
+            <button v-for="p in recent" :key="p.Name" class="outline" @click="open('url:'+p.Name)">{{ p.Domain }}<ArrowUpRight/></button>
+          </div>
           <div v-if="localhost" class="panel mt-4 py-3 px-4">
             <div class="flex items-center flex-wrap gap-2">
               <Globe2 class="text-teal-700" /><strong>Localhost</strong>
@@ -899,7 +978,7 @@ onBeforeUnmount(() => {
             </div>
           </div>
           <h3>
-            Dịch vụ <span class="count">{{ services.length }}</span>
+            {{ tr("Dịch vụ","Services") }} <span class="count">{{ services.length }}</span>
           </h3>
           <div class="panel">
             <div v-if="!services.length" class="empty">
@@ -935,7 +1014,7 @@ onBeforeUnmount(() => {
               <span
                 :class="'badge ' + s.State"
                 :title="s.Detail || 'PID ' + s.PID"
-                ><i></i>{{ labels[s.State] }}</span
+                ><i></i>{{ en ? s.State : labels[s.State] }}</span
               >
               <div class="flex justify-end gap-1">
                 <button class="icon" title="Xem log" @click="showLog(s.ID)">
@@ -969,7 +1048,7 @@ onBeforeUnmount(() => {
               </div>
             </div>
           </div>
-          <h3>Hoạt động gần đây</h3>
+          <h3>{{ tr("Hoạt động gần đây","Recent activity") }}</h3>
           <div class="panel">
             <div v-if="!data.Events" class="empty">Chưa có hoạt động</div>
             <div
@@ -1344,7 +1423,7 @@ onBeforeUnmount(() => {
           <h3>Vị trí dữ liệu</h3>
           <code>{{ data.Home }}</code>
         </template>
-        <div v-show="page === 5">
+        <div v-if="terminalLoaded" v-show="page === 5">
           <Console
             :active="page === 5"
             :projects="projects.map((p) => p.Name)"
@@ -1396,6 +1475,18 @@ onBeforeUnmount(() => {
         <LoaderCircle class="animate-spin" />Đang kết nối bộ quản lý…
       </div>
     </main>
+    <div v-if="palette" class="shade palette" @click.self="palette=false">
+      <div class="modal panel" role="dialog" :aria-label="tr('Tìm nhanh','Search')" aria-modal="true">
+        <div class="flex items-center gap-3"><Search/><input ref="searchBox" v-model="searchText"
+          :placeholder="tr('Tìm trang, dự án hoặc nhật ký…','Search pages, projects or logs…')" @input="cursor=0" /><kbd>Esc</kbd></div>
+        <div class="command-list">
+          <button v-for="(item,i) in commands" :key="i" :class="{ chosen: cursor===i }" @click="selectCommand(i)" @focus="cursor=i">
+            {{item.title}} <span class="ml-auto sub">{{item.hint}}</span>
+          </button>
+          <p v-if="!commands.length" class="empty">{{tr("Không có kết quả","No results")}}</p>
+        </div>
+      </div>
+    </div>
     <div class="shade" v-if="popup || detail">
       <form v-if="popup" @submit.prevent="save" class="modal">
         <div class="heading">

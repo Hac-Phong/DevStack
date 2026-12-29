@@ -584,3 +584,31 @@ aside button {
   max-height: 32vh;
   overflow-y: auto;
 }
+aside .palette-launch {
+  border: 1px solid #35505a;
+  color: #dcf3ef;
+  margin-bottom: 7px;
+}
+.palette-launch kbd { margin-left: auto; font-size: 11px; opacity: .8; }
+.palette .modal { width: min(550px, 90vw); padding: 16px; }
+.palette input { margin-top: 0; }
+.command-list { margin-top: 12px; max-height: 50vh; overflow: auto; }
+.command-list button { width: 100%; justify-content: flex-start; padding: 11px 14px; }
+.command-list button:hover, .command-list .chosen { background: #14b89920; }
+.metrics { display: grid; grid-template-columns: repeat(3, 1fr); padding: 7px; }
+.metrics button { font-size: 13px; gap: 8px; font-weight: 400; }
+.metrics strong { font-size: 15px; }
+.metrics svg { width: 17px; color: #12977f; }
+.metrics button:hover { background: #14b89915; }
+.shell aside button { white-space: nowrap; gap: 9px; font-size: 13px; padding: 8px 10px; }
+.shell aside .brand { margin: 16px 8px; }
+@media (max-height: 800px) {
+  .shell aside button { padding: 6px 9px; }
+}
+@media (max-width: 1020px) {
+  .shell aside button { font-size: 12px; padding-inline: 7px; }
+  .palette-launch kbd { font-size: 10px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  button { transition: none; }
+}
