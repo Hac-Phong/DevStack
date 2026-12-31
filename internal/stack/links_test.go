@@ -48,7 +48,13 @@ func TestLocalDomainLink(t *testing.T) {
 		t.Fatal(got, err)
 	}
 	if got, _, err := active(e.home, filepath.Join(dir, "public")); err != nil || got.Name != p.Name {
-		t.Fatal(got, err)
+		t.Fatal(got, err, dir, p.External)
+	}
+	alias := filepath.Join(t.TempDir(), "shortcut")
+	if err := os.Symlink(dir, alias); err == nil {
+		if got, _, err := active(e.home, filepath.Join(alias, "public")); err != nil || got.Name != p.Name {
+			t.Fatal("alias", got, err)
+		}
 	}
 	if preview, err := Hosts(e.home, "preview"); err != nil || !strings.Contains(preview, "127.0.0.1 novel-app.test") {
 		t.Fatal(preview, err)

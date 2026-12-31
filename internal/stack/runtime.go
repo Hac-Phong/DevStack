@@ -96,6 +96,13 @@ func active(home, cwd string) (Project, map[string]string, error) {
 		if err != nil {
 			return p, m, err
 		}
+		// DetectExternal resolves junctions and Windows short names at registration.
+		// Compare the same representation when launched from a project subfolder.
+		if len(links) > 0 {
+			if resolved, err := filepath.EvalSymlinks(cwd); err == nil {
+				cwd = resolved
+			}
+		}
 		for _, link := range links {
 			if under(link.External, cwd) && len(link.External) > len(p.External) && !missingLink(link) {
 				p = link
