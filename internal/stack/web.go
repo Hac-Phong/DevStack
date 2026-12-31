@@ -68,7 +68,7 @@ func (e *Engine) shareSite(b *strings.Builder, c Config) {
 		if p.Runtime == "node" {
 			fmt.Fprintf(b, " reverse_proxy %s\n", addr(p.Port))
 		} else {
-			fmt.Fprintf(b, " root * \"%s\"\n @private path_regexp private (^|/)[.]|/devstack[.]yaml$\n respond @private 404\n php_fastcgi %s\n file_server\n", filepath.ToSlash(e.path("www", p.Name, p.Root)), addr(p.Port))
+			fmt.Fprintf(b, " root * \"%s\"\n @private path_regexp private (^|/)[.]|/devstack[.]yaml$\n respond @private 404\n php_fastcgi %s\n file_server\n", filepath.ToSlash(filepath.Join(p.Directory(e.home), p.Root)), addr(p.Port))
 		}
 		b.WriteString(" log\n}\n")
 	}

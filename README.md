@@ -1,4 +1,11 @@
-# DevStack 1.0.1 · Windows 10/11 x64
+# DevStack 1.0.2 · Windows 10/11 x64
+
+## 1.0.2 · Local Domain
+
+- Chọn **Dự án → Liên kết thư mục ngoài www**, chọn thư mục gốc và kiểm tra tên, phiên bản cùng thư mục web trước khi lưu. DevStack nhận diện Laravel qua `artisan`, dùng `public/index.php` và phục vụ qua Caddy. Dự án PHP cũng có thể dùng web hoặc htdocs. Hỗ trợ Node.js với server.js hoặc script dev/start. Chỉ liên kết mã nguồn tin cậy vì dịch vụ đang chạy có thể khởi động dự án ngay.
+- Lệnh tương đương là `ds link "D:\\Projects\\my-app" my-app my-app.test http alias`. Đối số alias giữ localhost hoạt động ở chế độ tự động, đồng thời chuyển localhost/my-app tới tên miền mới. Lệnh `ds unlink my-app` gỡ tệp cấu hình trong `config/links`, giữ nguyên mã nguồn. Nếu thư mục bị di chuyển, kiểm tra trong Sức khỏe hệ thống, gỡ liên kết cũ rồi liên kết lại.
+- Khi lưu tên miền .test, giao diện đề nghị đồng bộ hosts. Xem danh sách và xác nhận quyền quản trị của Windows. Qua CLI, dùng `ds hosts preview` rồi `ds hosts apply` từ cửa sổ quản trị. Đồng bộ lại khi đổi tên hoặc gỡ dự án. DevStack chỉ quản lý khối BEGIN DEVSTACK và sao lưu trước khi sửa. Liên kết thư mục không tự thay đổi .env, hãy đặt APP_URL của Laravel cho khớp nếu cần tạo URL bằng CLI.
+- Dùng **Sức khỏe hệ thống** hoặc `ds health` để kiểm tra tên miền .test và chứng chỉ khi máy chủ HTTPS đang chạy. Để bật HTTPS, bật tùy chọn trong cấu hình dự án và khởi động Caddy. Chỉ tin cậy CA do chính bạn quản lý trong Cài đặt → HTTPS cục bộ.
 
 ## 1.0.1 · CMD nhận lệnh ngay từ cửa sổ đầu tiên
 

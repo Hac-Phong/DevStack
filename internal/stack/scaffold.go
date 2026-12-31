@@ -18,6 +18,9 @@ type projectSetup struct {
 
 func (e *Engine) scaffold(kind string, spec projectSetup) (string, error) {
 	p := spec.Project
+	if p.External != "" {
+		return "", errors.New("Chỉ khởi tạo dự án mới trong www")
+	}
 	if !validName(p.Name) {
 		return "", errors.New("Tên dự án không hợp lệ")
 	}

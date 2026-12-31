@@ -33,41 +33,47 @@ func (e *Engine) discover() []Project {
 			continue
 		}
 		p := Project{Name: name, Domain: name + ".test", HTTPS: true, Runtime: "php", PHP: php}
-		for _, root := range []string{"public", "web", "htdocs"} {
-			if st, err := os.Lstat(filepath.Join(path, root)); err == nil && st.IsDir() && (exists(filepath.Join(path, root, "index.php")) || exists(filepath.Join(path, root, "index.html"))) {
-				p.Root = root
-				break
-			}
+		if detectEntry(path, &p, node) {
+			out = append(out, p)
 		}
-		if p.Root == "" {
-			p.Node = node
-			p.PHP = ""
-			p.Runtime = "node"
-			p.Root = "public"
-			if !exists(filepath.Join(path, "server.js")) {
-				file := filepath.Join(path, "package.json")
-				if st, err := os.Lstat(file); err != nil || !st.Mode().IsRegular() || st.Size() > 1<<20 {
-					continue
-				}
-				b, err := os.ReadFile(file)
-				var m struct{ Scripts map[string]string }
-				if err != nil || json.Unmarshal(b, &m) != nil {
-					continue
-				}
-				if m.Scripts["dev"] != "" {
-					p.Script = "dev"
-				} else if m.Scripts["start"] != "" {
-					p.Script = "start"
-				} else {
-					continue
-				}
-			}
-		} else if exists(filepath.Join(path, "package.json")) {
-			p.Node = node
-		}
-		out = append(out, p)
 	}
 	return out
+}
+
+func detectEntry(path string, p *Project, node string) bool {
+	for _, root := range []string{"public", "web", "htdocs"} {
+		if st, err := os.Lstat(filepath.Join(path, root)); err == nil && st.IsDir() && (exists(filepath.Join(path, root, "index.php")) || exists(filepath.Join(path, root, "index.html"))) {
+			p.Root = root
+			break
+		}
+	}
+	if p.Root == "" {
+		p.Node = node
+		p.PHP = ""
+		p.Runtime = "node"
+		p.Root = "public"
+		if !exists(filepath.Join(path, "server.js")) {
+			file := filepath.Join(path, "package.json")
+			if st, err := os.Lstat(file); err != nil || !st.Mode().IsRegular() || st.Size() > 1<<20 {
+				return false
+			}
+			b, err := os.ReadFile(file)
+			var m struct{ Scripts map[string]string }
+			if err != nil || json.Unmarshal(b, &m) != nil {
+				return false
+			}
+			if m.Scripts["dev"] != "" {
+				p.Script = "dev"
+			} else if m.Scripts["start"] != "" {
+				p.Script = "start"
+			} else {
+				return false
+			}
+		}
+	} else if exists(filepath.Join(path, "package.json")) {
+		p.Node = node
+	}
+	return true
 }
 
 func starter(kind, domain string) (map[string]string, error) {
@@ -116,6 +122,9 @@ func starter(kind, domain string) (map[string]string, error) {
 
 // Build in a fresh directory; do not install packages into an existing project.
 func (e *Engine) quick(kind string, p Project) error {
+	if p.External != "" {
+		return errors.New("Chỉ tạo mẫu trong www")
+	}
 	if !validName(p.Name) {
 		return errors.New("Tên dự án không hợp lệ")
 	}

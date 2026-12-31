@@ -9,7 +9,7 @@ import (
 	"strings"
 )
 
-const help = `DevStack 1.0.1 · Windows x64
+const help = `DevStack 1.0.2 · Windows x64
  ds project <name> | ds run <name|-> <tool> [args]
  ds run - <bun|mailpit|meilisearch|adminer|minio|memcached> [args]
  ds engine mariadb|postgres|redis|mongodb <version> <port> | ds engine redis off
@@ -36,6 +36,7 @@ const help = `DevStack 1.0.1 · Windows x64
  ds daily <version> <schema> status|on|off
  ds php use shop 8.3.38
  ds mysql 8.4.13.1 | ds mysql off
+ ds link <folder> [name] [domain] [http|https] [alias] | ds unlink <name>
  ds hosts preview|apply|remove       apply/remove cần quyền quản trị
  ds trust | ds untrust               CA cục bộ của tài khoản hiện tại
  ds start|stop|restart [php|php-shop|caddy|mysql]
@@ -111,7 +112,7 @@ func main() {
 			r.Text, err = stack.ExtraAction(home, args[1], args[2], n, "")
 		}
 	case "version":
-		r.Text = "1.0.1"
+		r.Text = "1.0.2"
 	case "db":
 		req := stack.DBRequest{Action: "schemas"}
 		if len(args) > 1 {
@@ -172,6 +173,15 @@ func main() {
 		}
 	case "daemon":
 		err = stack.Serve(home)
+	case "link":
+		if len(args) < 2 || args[1] == "" {
+			err = fmt.Errorf("ds link <folder> [name] [domain] [http|https] [alias]")
+			break
+		}
+		args[1], err = filepath.Abs(args[1])
+		if err == nil {
+			r = stack.Call(home, args...)
+		}
 	case "hosts":
 		mode := "preview"
 		if len(args) > 1 {

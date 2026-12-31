@@ -250,7 +250,7 @@ func (e *Engine) execute(a []string) (string, error) {
 		return "Đã cài gói", nil
 	}
 	switch a[0] {
-	case "new", "new-node", "add", "edit", "quick", "scaffold", "node", "php":
+	case "new", "new-node", "add", "edit", "quick", "scaffold", "node", "php", "link", "unlink":
 		return e.projectChange(a)
 	}
 	if len(e.running) > 0 {
@@ -304,6 +304,33 @@ func (e *Engine) projectCommand(a []string) (string, error) {
 	}
 	id := arg(1)
 	switch a[0] {
+	case "link":
+		p, err := DetectExternal(e.home, id)
+		if err != nil {
+			return "", err
+		}
+		if arg(2) != "" {
+			p.Name = arg(2)
+			p.Domain = p.Name + ".test"
+		}
+		if arg(3) != "" {
+			p.Domain = arg(3)
+		}
+		p.HTTPS = arg(4) == "https"
+		p.Alias = arg(5) == "alias"
+		return "Đã liên kết " + p.Domain, e.saveProject(p, true)
+	case "unlink":
+		if !validName(id) {
+			return "", errors.New("Tên dự án không hợp lệ")
+		}
+		c, err := load(e.home)
+		if err != nil {
+			return "", err
+		}
+		if c.LANProject == id {
+			return "", errors.New("Tắt chia sẻ LAN trước khi gỡ liên kết")
+		}
+		return "Đã gỡ liên kết, giữ nguyên mã nguồn", os.Remove(e.path("config", "links", id+".yaml"))
 	case "scaffold":
 		var spec projectSetup
 		if err := json.Unmarshal([]byte(arg(2)), &spec); err != nil {

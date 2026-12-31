@@ -63,6 +63,7 @@ function openDB(name: string) {
   change(6);
 }
 type Project = {
+  External?: string;
   Alias?: boolean;
   Runtime: string;
   Node: string;
@@ -126,6 +127,7 @@ declare global {
       main: {
         App: {
           Command: (args: string[]) => Promise<string>;
+          PickProject: () => Promise<string>;
           SaveHealthReport: () => Promise<boolean>;
           UpdateReady: () => Promise<string>;
           UpdateVersion: () => Promise<string>;
@@ -527,6 +529,12 @@ function choose() {
   if (f.Runtime === "node")
     f.Node = versions("node").find((v) => v.Installed)?.Version || "24.24.0";
 }
+async function pickProject() {
+  try {
+    const raw = await api().PickProject();
+    if (raw) adopt(JSON.parse(raw));
+  } catch (e) { failure.value = String(e); }
+}
 function adopt(p: Project) {
   edit();
   importing.value = true;
@@ -563,6 +571,7 @@ const useTemplate = computed(
     !editing.value && !importing.value && !["php", "node"].includes(kind.value),
 );
 async function save() {
+  const previous = projects.value.find(p => p.Name === form.value.Name)?.Domain;
   if (form.value.Runtime === "node") {
     form.value.PHP = "";
     if (!form.value.Node) form.value.Node = "24.24.0";
@@ -586,6 +595,8 @@ async function save() {
   ) {
     popup.value = false;
     change(1);
+    if (previous !== form.value.Domain && (form.value.Domain.endsWith(".test") || previous?.endsWith(".test")))
+      await confirmAction("hosts-apply");
   }
 }
 async function open(name: string) {
@@ -604,18 +615,24 @@ async function confirmAction(cmd: string) {
   const messages: Record<string, string> = {
     "clean-cache": "Xóa bộ cài đã xác minh trong packages của các gói đã cài? Tệp đang dùng trong bin được giữ nguyên.",
     "hosts-apply":
-      "Đồng bộ các tên miền vừa xem vào hosts? Windows sẽ yêu cầu quyền quản trị cho ds.exe. DevStack lưu bản sao trước khi ghi.",
+      "Cập nhật khối DevStack trong hosts? Windows sẽ hỏi quyền quản trị cho ds.exe. DevStack sao lưu trước khi ghi. Các tên miền sau sẽ trỏ về 127.0.0.1 — " +
+      (projects.value.map(p => p.Domain).join(", ") || "không còn dự án"),
     trust:
       "Thêm chứng chỉ gốc Caddy của DevStack vào kho tin cậy của tài khoản Windows này?",
     untrust: "Xóa chứng chỉ gốc DevStack khỏi kho tin cậy?",
     exit: "Dừng tất cả dịch vụ và thoát DevStack?",
   };
-  detail.value = messages[cmd];
+  detail.value = cmd.startsWith("unlink:") ? "Gỡ liên kết " + cmd.slice(7) + " khỏi DevStack? Mã nguồn trong thư mục gốc được giữ nguyên." : messages[cmd];
   confirmCmd.value = cmd;
 }
 const confirmCmd = ref("");
 async function agree() {
   detail.value = "";
+  if (confirmCmd.value.startsWith("unlink:")) {
+    if (await act("Gỡ liên kết", "unlink", confirmCmd.value.slice(7)))
+      await confirmAction("hosts-apply");
+    return;
+  }
   if (confirmCmd.value === "exit") {
     busy.value = "Đang thoát";
     revision++;
@@ -701,7 +718,7 @@ onBeforeUnmount(() => {
   <div class="shell" :class="{ compact, night: dark }">
     <div v-if="compact" class="mini">
       <div class="heading">
-        <h2>DevStack <span class="sub">1.0.1</span></h2>
+        <h2>DevStack <span class="sub">1.0.2</span></h2>
         <button class="outline" @click="resize(false)">
           <Maximize2 />{{ tr("Mở rộng", "Expand") }}
         </button>
@@ -775,7 +792,7 @@ onBeforeUnmount(() => {
       </button>
       <footer>
         <i :class="{ on: data && !data.Error }"></i>
-        {{ data ? tr("Máy cục bộ","Local") : tr("Đang kết nối","Connecting") }} <span>1.0.1</span>
+        {{ data ? tr("Máy cục bộ","Local") : tr("Đang kết nối","Connecting") }} <span>1.0.2</span>
       </footer>
     </aside>
     <main v-show="!compact">
@@ -1063,10 +1080,11 @@ onBeforeUnmount(() => {
           </div>
         </template>
         <template v-if="page === 1">
-          <p>
-            Thêm hoặc sửa dự án trong <code>www</code> ngay khi dịch vụ đang
-            chạy. Máy chủ web có thể ngắt trong giây lát.
-          </p>
+          <div class="flex gap-3 items-center mb-4 flex-wrap">
+            <button class="outline" @click="pickProject" :disabled="!!busy"><FolderOpen/>Liên kết thư mục ngoài www</button>
+            <button class="plain" @click="change(11)">Kiểm tra tên miền</button>
+            <span class="sub">Máy chủ web có thể khởi động lại khi lưu.</span>
+          </div>
           <div class="panel px-4 py-3 mb-4">
             <div class="flex items-center justify-between">
               <strong>Phát hiện trong www · {{ candidates.length }}</strong>
@@ -1129,6 +1147,10 @@ onBeforeUnmount(() => {
               <button class="link" @click="open('url:' + p.Name)">
                 {{ url(p) }}<ArrowUpRight />
               </button>
+              <div v-if="p.External" class="flex items-center gap-2">
+                <span class="sub truncate grow" :title="p.External">{{ p.External }}</span>
+                <button class="plain shrink-0" :disabled="!!busy" @click="confirmAction('unlink:'+p.Name)">Gỡ liên kết</button>
+              </div>
               <div class="flex items-center gap-3">
                 <span class="badge">{{
                   p.Runtime === "node" ? "Node " + p.Node : "PHP " + p.PHP
@@ -1186,16 +1208,15 @@ onBeforeUnmount(() => {
           <h3>Tên miền cục bộ</h3>
           <div class="panel pad">
             <p>
-              Với tên miền .test, xem trước thay đổi rồi chạy
-              <code>.\ds.exe hosts apply</code> trong PowerShell quản trị tại
-              thư mục DevStack. Có thể dùng .localhost trên trình duyệt hỗ trợ.
+              Xem các tên miền rồi bấm Đồng bộ hosts và xác nhận trên Windows.
+              Nếu danh sách trống, đồng bộ sẽ gỡ khối DevStack cũ.
             </p>
             <pre>{{
               projects.map((p) => "127.0.0.1  " + p.Domain).join("\n")
             }}</pre>
             <button
               class="outline"
-              :disabled="!projects.length || !!busy"
+              :disabled="!!busy"
               @click="confirmAction('hosts-apply')"
             >
               Đồng bộ hosts · quyền quản trị
@@ -1502,7 +1523,10 @@ onBeforeUnmount(() => {
             </option>
           </select></label
         >
-        <p v-if="importing">
+        <p v-if="form.External" style="overflow-wrap: anywhere">
+          {{ form.External }} · Cấu hình lưu tại config/links. Liên kết có thể chạy mã dự án nếu máy chủ đang hoạt động. Chỉ chọn mã nguồn tin cậy.
+        </p>
+        <p v-else-if="importing">
           Kiểm tra mã nguồn và script trước khi thêm. DevStack chỉ ghi
           devstack.yaml.
         </p>
@@ -1514,13 +1538,13 @@ onBeforeUnmount(() => {
           mẫu.
         </p>
         <label
-          >Tên thư mục trong www<input
+          >{{ form.External ? "Tên dự án" : "Tên thư mục trong www" }}<input
             autofocus
             required
             pattern="[a-z0-9][a-z0-9\-]*"
             maxlength="62"
             v-model="form.Name"
-            :disabled="editing || importing"
+            :disabled="editing || (importing && !form.External)"
             placeholder="shop"
         /></label>
         <label

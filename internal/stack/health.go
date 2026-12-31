@@ -188,6 +188,9 @@ func (e *Engine) health() []Check {
 			probe(d.Name(), "", "")
 		}
 	}
+	if err == nil {
+		checks = append(checks, e.domainChecks(ctx, c)...)
+	}
 	return checks
 }
 

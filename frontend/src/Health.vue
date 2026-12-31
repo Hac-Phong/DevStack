@@ -25,6 +25,8 @@ const statuses = {
 };
 const names: Record<string,string> = { config: "Cấu hình", folders: "Quyền thư mục", disk: "Dung lượng trống" };
 function title(c: Check) {
+  if (c.Kind === "domain") return "Tên miền cục bộ";
+  if (c.Kind === "tls") return "Chứng chỉ HTTPS";
   if (names[c.Kind]) return names[c.Kind];
   if (c.Kind === "php" && !["running","stopped","conflict","unhealthy"].includes(c.Code)) {
     return ["PHP", c.Version, "·", c.Service || "Cấu hình chung"].join(" ");
@@ -89,6 +91,8 @@ onMounted(check);
           <button v-else-if="c.Code === 'missing'" class="outline" @click="emit('nav',2)">Kho gói</button>
           <button v-else-if="c.Code === 'conflict' || c.Code === 'unhealthy'" class="outline" @click="emit('nav',7)">Dịch vụ</button>
           <button v-else-if="c.Kind === 'php'" class="outline" @click="emit('nav',10)">Cấu hình PHP</button>
+          <button v-if="c.Kind==='domain'" class="plain" @click="emit('nav',1)">Dự án</button>
+          <button v-if="c.Kind==='tls'" class="plain" @click="emit('nav',4)">Cài đặt HTTPS</button>
           <button v-if="c.Service" class="plain" @click="emit('log',c.Service)">Nhật ký</button>
         </div>
       </div>

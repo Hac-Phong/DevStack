@@ -248,6 +248,15 @@ func (e *Engine) reconcile(old Config) error {
 	}
 	activeWeb := e.running["caddy"] != nil
 	var errs []error
+	for _, prev := range old.Projects {
+		if !slices.ContainsFunc(c.Projects, func(p Project) bool { return p.Name == prev.Name }) {
+			for _, prefix := range []string{"php-", "node-"} {
+				if e.running[prefix+prev.Name] != nil {
+					errs = append(errs, e.stop(prefix+prev.Name))
+				}
+			}
+		}
+	}
 	if activeWeb && !old.local() && c.local() {
 		errs = append(errs, e.start("php"))
 	}
@@ -371,7 +380,7 @@ func (c Config) reserved(port int) bool {
 	return false
 }
 func (e *Engine) describeProject(p Project) string {
-	d := e.path("www", p.Name)
+	d := p.Directory(e.home)
 	if exists(filepath.Join(d, "bin", "console")) && exists(filepath.Join(d, "config", "bundles.php")) {
 		return "Symfony"
 	}

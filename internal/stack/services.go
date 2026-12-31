@@ -175,7 +175,7 @@ func (e *Engine) caddyfile(c Config) string {
 			fmt.Fprintf(&b, "%s://%s:%d {\n bind 127.0.0.1\n%s reverse_proxy %s\n log\n}\n", scheme, p.Domain, port, tls, addr(p.Port))
 			continue
 		}
-		fmt.Fprintf(&b, "%s://%s:%d {\n bind 127.0.0.1\n%s root * \"%s\"\n @private path /.env /.env.* /.git/* /devstack.yaml\n respond @private 404\n php_fastcgi %s\n file_server\n log\n}\n", scheme, p.Domain, port, tls, filepath.ToSlash(e.path("www", p.Name, p.Root)), addr(p.Port))
+		fmt.Fprintf(&b, "%s://%s:%d {\n bind 127.0.0.1\n%s root * \"%s\"\n @private path /.env /.env.* /.git/* /devstack.yaml\n respond @private 404\n php_fastcgi %s\n file_server\n log\n}\n", scheme, p.Domain, port, tls, filepath.ToSlash(filepath.Join(p.Directory(e.home), p.Root)), addr(p.Port))
 	}
 	return b.String()
 }
@@ -340,7 +340,12 @@ func (e *Engine) launch(s Service, c Config) error {
 		cmd.Env = serviceEnvironment(e.home)
 	}
 	if s.Kind == "node" {
-		cmd.Dir = e.path("www", strings.TrimPrefix(s.ID, "node-"))
+		for _, p := range c.Projects {
+			if "node-"+p.Name == s.ID {
+				cmd.Dir = p.Directory(e.home)
+				break
+			}
+		}
 		cmd.Env = append(cmd.Env, "HOST=127.0.0.1", "NUXT_HOST=127.0.0.1", "NUXT_PORT="+strconv.Itoa(s.Ports[0]), "PORT="+strconv.Itoa(s.Ports[0]), "PATH="+filepath.Dir(exe)+string(os.PathListSeparator)+os.Getenv("PATH"))
 		prepareTree(cmd)
 	}

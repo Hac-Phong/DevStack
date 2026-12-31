@@ -72,6 +72,18 @@ func (a *App) Command(args []string) string {
 	b, _ := json.Marshal(r)
 	return string(b)
 }
+func (a *App) PickProject() (string, error) {
+	dir, err := wr.OpenDirectoryDialog(a.ctx, wr.OpenDialogOptions{Title: "Chọn thư mục dự án bên ngoài DevStack"})
+	if err != nil || dir == "" {
+		return "", err
+	}
+	p, err := stack.DetectExternal(a.home, dir)
+	if err != nil {
+		return "", err
+	}
+	b, err := json.Marshal(p)
+	return string(b), err
+}
 func (a *App) SaveHealthReport() (bool, error) {
 	report, ok := a.report.Load().(string)
 	if !ok {
@@ -190,7 +202,7 @@ func (a *App) Open(target string) string {
 					}
 					bin := filepath.Join(dir, "Microsoft VS Code", "Code.exe")
 					if _, err := os.Stat(bin); err == nil {
-						cmd := exec.Command(bin, filepath.Join(a.home, "www", name))
+						cmd := exec.Command(bin, p.Directory(a.home))
 						if err = cmd.Start(); err != nil {
 							return err.Error()
 						}
@@ -201,7 +213,7 @@ func (a *App) Open(target string) string {
 				return "Không tìm thấy VS Code trong vị trí cài đặt mặc định"
 			}
 			if action == "dir" {
-				path = filepath.Join(a.home, "www", p.Name)
+				path = p.Directory(a.home)
 			}
 		}
 		if path == "" {

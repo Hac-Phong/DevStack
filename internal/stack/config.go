@@ -31,6 +31,7 @@ type Settings struct {
 	LocalTLS                           bool
 }
 type Project struct {
+	External string `yaml:"external,omitempty"`
 	Alias    bool
 	Runtime  string
 	Node     string
@@ -154,16 +155,26 @@ func load(home string) (c Config, err error) {
 		if e != nil {
 			return c, e
 		}
-		if p.Name != d.Name() {
+		if p.Name != d.Name() || p.External != "" {
 			return c, fmt.Errorf("Tên project trong www/%s/devstack.yaml phải trùng tên thư mục", d.Name())
 		}
 		c.Projects = append(c.Projects, p)
+	}
+	links, err := linkedProjects(home)
+	if err != nil {
+		return c, err
+	}
+	for _, p := range links {
+		if !missingLink(p) {
+			c.Projects = append(c.Projects, p)
+		}
 	}
 	return c, c.validate(home)
 }
 func (c Config) validate(home string) error {
 	ports := map[int]bool{}
 	domains := map[string]bool{}
+	names := map[string]bool{}
 	if !verRE.MatchString(c.Caddy) || c.MySQL != "" && !verRE.MatchString(c.MySQL) {
 		return errors.New("Phiên bản dịch vụ không hợp lệ")
 	}
@@ -178,6 +189,15 @@ func (c Config) validate(home string) error {
 		pp = append(pp, c.PHPPort)
 	}
 	for _, p := range c.Projects {
+		if names[p.Name] {
+			return fmt.Errorf("Trùng tên dự án %s", p.Name)
+		}
+		names[p.Name] = true
+		if p.External != "" {
+			if err := checkExternal(home, p.External); err != nil {
+				return err
+			}
+		}
 		if p.Runtime != "" && p.Runtime != "php" && p.Runtime != "node" || p.Node != "" && !verRE.MatchString(p.Node) || p.Runtime == "node" && p.Node == "" || p.Script != "" && !regexp.MustCompile("^[a-zA-Z0-9][a-zA-Z0-9:_-]{0,64}$").MatchString(p.Script) || p.Database != "" && !regexp.MustCompile("^[a-zA-Z0-9_]{1,64}$").MatchString(p.Database) {
 			return fmt.Errorf("Runtime, script hoặc database không hợp lệ: %s", p.Name)
 		}
@@ -189,10 +209,10 @@ func (c Config) validate(home string) error {
 			if p.Script != "" {
 				file = "package.json"
 			}
-			if !exists(filepath.Join(home, "www", p.Name, file)) {
+			if !exists(filepath.Join(p.Directory(home), file)) {
 				return fmt.Errorf("Thiếu www/%s/%s", p.Name, file)
 			}
-		} else if st, err := os.Lstat(filepath.Join(home, "www", p.Name, p.Root)); err != nil || !st.IsDir() {
+		} else if st, err := os.Lstat(filepath.Join(p.Directory(home), p.Root)); err != nil || !st.IsDir() {
 			return fmt.Errorf("Thiếu thư mục www/%s/%s", p.Name, p.Root)
 		}
 		domains[p.Domain] = true
@@ -216,6 +236,24 @@ func (e *Engine) saveProject(p Project, create bool) error {
 	}
 	path := e.path("www", p.Name)
 	file := filepath.Join(path, "devstack.yaml")
+	if p.External != "" {
+		if err := checkExternal(e.home, p.External); err != nil {
+			return err
+		}
+		for _, other := range c.Projects {
+			if other.Name != p.Name && strings.EqualFold(other.External, p.External) {
+				return errors.New("Thư mục đã liên kết với " + other.Name)
+			}
+		}
+		path = p.External
+		file = e.path("config", "links", p.Name+".yaml")
+		if err := os.MkdirAll(filepath.Dir(file), 0700); err != nil {
+			return err
+		}
+		if _, err := os.Stat(path); err != nil {
+			return err
+		}
+	}
 	i := slices.IndexFunc(c.Projects, func(q Project) bool { return q.Name == p.Name })
 	if create {
 		if _, statErr := os.Lstat(file); !os.IsNotExist(statErr) {
@@ -226,7 +264,7 @@ func (e *Engine) saveProject(p Project, create bool) error {
 		}
 		if p.Port == 0 {
 			p.Port = 9001
-			for c.reserved(p.Port) || (c.LocalMode == "always" && p.Port == c.PHPPort) || p.Port == c.HTTP || p.Port == c.HTTPS || p.Port == c.DBPort || slices.ContainsFunc(c.Projects, func(q Project) bool { return q.Port == p.Port }) {
+			for c.reserved(p.Port) || ((c.LocalMode == "always" || p.Alias || c.local()) && p.Port == c.PHPPort) || p.Port == c.HTTP || p.Port == c.HTTPS || p.Port == c.DBPort || slices.ContainsFunc(c.Projects, func(q Project) bool { return q.Port == p.Port }) {
 				p.Port++
 			}
 		}
@@ -239,7 +277,7 @@ func (e *Engine) saveProject(p Project, create bool) error {
 		if !slices.Contains([]string{"public", "web", "htdocs"}, p.Root) {
 			return errors.New("Root phải là public, web hoặc htdocs")
 		}
-		if _, err = os.Lstat(path); os.IsNotExist(err) {
+		if _, err = os.Lstat(path); os.IsNotExist(err) && p.External == "" {
 			if err = os.Mkdir(path, 0700); err != nil {
 				return err
 			}
@@ -277,6 +315,9 @@ func (e *Engine) saveProject(p Project, create bool) error {
 	} else {
 		if i < 0 {
 			return errors.New("Không tìm thấy project")
+		}
+		if c.Projects[i].External != p.External {
+			return errors.New("Gỡ liên kết cũ trước khi đổi thư mục")
 		}
 		c.Projects[i] = p
 	}

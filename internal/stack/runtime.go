@@ -91,6 +91,23 @@ func active(home, cwd string) (Project, map[string]string, error) {
 			}
 		}
 	}
+	if p.Name == "" {
+		links, err := linkedProjects(home)
+		if err != nil {
+			return p, m, err
+		}
+		for _, link := range links {
+			if under(link.External, cwd) && len(link.External) > len(p.External) && !missingLink(link) {
+				p = link
+			}
+		}
+		if p.PHP != "" {
+			m["php"] = p.PHP
+		}
+		if p.Node != "" {
+			m["node"] = p.Node
+		}
+	}
 	return p, m, nil
 }
 func Environment(home, cwd string) (string, error) {
@@ -99,7 +116,7 @@ func Environment(home, cwd string) (string, error) {
 		return "", err
 	}
 	b := strings.Builder{}
-	fmt.Fprintf(&b, "DevStack 1.0.1 · %s\n", cwd)
+	fmt.Fprintf(&b, "DevStack 1.0.2 · %s\n", cwd)
 	if p.Name != "" {
 		fmt.Fprintln(&b, "Project", p.Name)
 	}
@@ -300,10 +317,16 @@ func ShellDir(home, name string) (string, error) {
 	if name == "" {
 		return home, nil
 	}
-	if !validName(name) || !exists(filepath.Join(home, "www", name, "devstack.yaml")) {
-		return "", errors.New("Không tìm thấy project")
+	c, err := load(home)
+	if err != nil {
+		return "", err
 	}
-	return filepath.Join(home, "www", name), nil
+	for _, p := range c.Projects {
+		if p.Name == name {
+			return p.Directory(home), nil
+		}
+	}
+	return "", errors.New("Không tìm thấy project")
 }
 func ShellEnv(home string) ([]string, error) {
 	if err := ensureShims(home); err != nil {
@@ -330,7 +353,7 @@ func Shell(home, name string) error {
 	if err != nil {
 		return err
 	}
-	c := exec.Command(shellPath(), "-NoLogo", "-NoExit", "-Command", "$Host.UI.RawUI.WindowTitle='DevStack Terminal'; Write-Host 'DevStack 1.0.1  |  ds env' -ForegroundColor Cyan")
+	c := exec.Command(shellPath(), "-NoLogo", "-NoExit", "-Command", "$Host.UI.RawUI.WindowTitle='DevStack Terminal'; Write-Host 'DevStack 1.0.2  |  ds env' -ForegroundColor Cyan")
 	c.Env = env
 	c.Dir = dir
 	return runInteractive(c)
