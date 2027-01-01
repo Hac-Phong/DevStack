@@ -25,7 +25,7 @@ func (e *Engine) scaffold(kind string, spec projectSetup) (string, error) {
 		return "", errors.New("Tên dự án không hợp lệ")
 	}
 	if p.Domain == "" {
-		p.Domain = p.Name + ".test"
+		p.Domain = p.Name + domainSuffix(e.home)
 	}
 	if !domainRE.MatchString(p.Domain) {
 		return "", errors.New("Tên miền không hợp lệ")

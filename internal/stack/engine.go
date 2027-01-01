@@ -16,6 +16,7 @@ import (
 )
 
 type Engine struct {
+	lastHosts string
 	progress  atomic.Pointer[string]
 	home      string
 	mu        sync.Mutex
@@ -28,6 +29,8 @@ type Engine struct {
 }
 type Event struct{ Time, Service, Message string }
 type Result struct {
+	HostsPending      bool
+	HostsIssue        string
 	Checks            []Check `json:",omitempty"`
 	Policy            Policy
 	Frameworks        map[string]string
@@ -102,6 +105,13 @@ func (e *Engine) Do(args []string) (r Result) {
 	} else {
 		r.AutoMySQL = exists(e.path("config", "mysql-autostart"))
 		r.Config = c
+		if args[0] == "status" {
+			pending, er := hostsDelta(hostsPath(), c)
+			r.HostsPending = pending
+			if er != nil {
+				r.HostsIssue = er.Error()
+			}
+		}
 		r.Policy = e.policy
 		r.Frameworks = map[string]string{}
 		for _, p := range c.Projects {
@@ -325,7 +335,7 @@ func (e *Engine) projectCommand(a []string) (string, error) {
 		}
 		if arg(2) != "" {
 			p.Name = arg(2)
-			p.Domain = p.Name + ".test"
+			p.Domain = p.Name + domainSuffix(e.home)
 		}
 		if arg(3) != "" {
 			p.Domain = arg(3)

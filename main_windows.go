@@ -45,6 +45,16 @@ func (a *App) Command(args []string) string {
 		return "{}"
 	}
 	if len(args) == 1 && args[0] == "hosts-apply" {
+		state, err := stack.Hosts(a.home, "status")
+		if err != nil || state == "synced" {
+			if err != nil {
+				r.Error = err.Error()
+			} else {
+				r.Text = "hosts đã đồng bộ"
+			}
+			b, _ := json.Marshal(r)
+			return string(b)
+		}
 		path := filepath.Join(a.home, "ds.exe")
 		if os.Getenv("DEVSTACK_HOME") != "" {
 			exe, _ := os.Executable()

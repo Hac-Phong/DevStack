@@ -17,6 +17,8 @@ import (
 )
 
 type Settings struct {
+	DomainSuffix                       string
+	SmartDomains, DomainTLS, AutoHosts bool
 	Engines                            map[string]EngineSetting
 	Web, WebVersion, LANIP, LANProject string
 	Upstream, LANPort                  int
@@ -33,19 +35,20 @@ type Settings struct {
 	LocalTLS                           bool
 }
 type Project struct {
-	PHPMode  string `yaml:"phpmode,omitempty"`
-	External string `yaml:"external,omitempty"`
-	Alias    bool
-	Runtime  string
-	Node     string
-	Script   string
-	Database string
-	Name     string
-	Domain   string
-	Root     string
-	PHP      string
-	Port     int
-	HTTPS    bool
+	Automatic bool   `yaml:"-"`
+	PHPMode   string `yaml:"phpmode,omitempty"`
+	External  string `yaml:"external,omitempty"`
+	Alias     bool
+	Runtime   string
+	Node      string
+	Script    string
+	Database  string
+	Name      string
+	Domain    string
+	Root      string
+	PHP       string
+	Port      int
+	HTTPS     bool
 }
 type Config struct {
 	OriginalHTTP int `json:"-" yaml:"-"`
@@ -55,7 +58,7 @@ type Config struct {
 
 var nameRE = regexp.MustCompile("^[a-z0-9]([a-z0-9-]{0,60}[a-z0-9])?$")
 var verRE = regexp.MustCompile("^[0-9]+([.][0-9]+){1,3}$")
-var domainRE = regexp.MustCompile("^[a-z0-9]([a-z0-9-]{0,60}[a-z0-9])?[.](test|localhost)$")
+var domainRE = regexp.MustCompile("^[a-z0-9]([a-z0-9-]{0,60}[a-z0-9])?[.](test|dev[.]test|local|localhost)$")
 
 func validName(s string) bool { return nameRE.MatchString(s) && filepath.IsLocal(s) }
 func token() string {
@@ -84,7 +87,7 @@ func setup(home string) error {
 	}
 	file := filepath.Join(home, "config", "settings.yaml")
 	if _, err := os.Stat(file); os.IsNotExist(err) {
-		return writeYAML(file, Settings{HTTP: 80, HTTPS: 443, Caddy: "2.11.9", MySQL: "8.4.13.1", DBPort: 3306, LocalMode: "auto", LocalTLS: true, PHPPort: 9000, LocalPHP: "8.4.29"})
+		return writeYAML(file, Settings{DomainTLS: true, DomainSuffix: ".test", HTTP: 80, HTTPS: 443, Caddy: "2.11.9", MySQL: "8.4.13.1", DBPort: 3306, LocalMode: "auto", LocalTLS: true, PHPPort: 9000, LocalPHP: "8.4.29"})
 	}
 	return nil
 }
@@ -126,10 +129,15 @@ func readYAML(path string, v any) error {
 }
 func load(home string) (c Config, err error) {
 	c.LocalTLS = true
+	c.DomainSuffix = ".test"
+	c.DomainTLS = true
 	if err = readYAML(filepath.Join(home, "config", "settings.yaml"), &c.Settings); err != nil {
 		return
 	}
 	c.localDefaults(home)
+	if c.DomainSuffix == "" {
+		c.DomainSuffix = ".test"
+	}
 	if c.Web == "" {
 		c.Web = "caddy"
 	}
@@ -172,9 +180,18 @@ func load(home string) (c Config, err error) {
 			c.Projects = append(c.Projects, p)
 		}
 	}
+	if c.SmartDomains {
+		c.smartSites(home, dirs, links)
+	}
+	if c.LANProject != "" && !slices.ContainsFunc(c.Projects, func(p Project) bool { return p.Name == c.LANProject }) {
+		c.LANProject = ""
+	}
 	return c, c.validate(home)
 }
 func (c Config) validate(home string) error {
+	if !allowedSuffix(c.DomainSuffix) && c.DomainSuffix != "" {
+		return errors.New("Chọn .test, .dev.test, .local hoặc .localhost")
+	}
 	ports := map[int]bool{}
 	domains := map[string]bool{}
 	names := map[string]bool{}
@@ -268,6 +285,10 @@ func (e *Engine) saveProject(p Project, create bool) error {
 	}
 	i := slices.IndexFunc(c.Projects, func(q Project) bool { return q.Name == p.Name })
 	if create {
+		if i >= 0 && c.Projects[i].Automatic && p.External == "" {
+			c.Projects = slices.Delete(c.Projects, i, i+1)
+			i = -1
+		}
 		if _, statErr := os.Lstat(file); !os.IsNotExist(statErr) {
 			return errors.New("Đã tồn tại tệp cấu hình dự án")
 		}
@@ -281,7 +302,7 @@ func (e *Engine) saveProject(p Project, create bool) error {
 			}
 		}
 		if p.Domain == "" {
-			p.Domain = p.Name + ".test"
+			p.Domain = p.Name + c.DomainSuffix
 		}
 		if p.Root == "" {
 			p.Root = "public"
@@ -401,16 +422,34 @@ func Hosts(home, mode string) (string, error) {
 		if err != nil {
 			return "", err
 		}
-		ps = c.Projects
+		ps = hostProjects(c)
+	}
+	if mode == "status" {
+		path := hostsPath()
+		old, er := os.ReadFile(path)
+		if er != nil {
+			return "", er
+		}
+		b, er := hostsContent(old, ps)
+		if er != nil {
+			return "", er
+		}
+		if bytes.Equal(old, b) {
+			return "synced", nil
+		}
+		return "pending", nil
 	}
 	if mode == "preview" {
 		b, err := hostsContent(nil, ps)
 		return string(b), err
 	}
 	if mode != "apply" && mode != "remove" {
-		return "", errors.New("hosts preview|apply|remove")
+		return "", errors.New("hosts preview|status|apply|remove")
 	}
-	path := hostsPath()
+	return applyHosts(hostsPath(), ps)
+}
+
+func applyHosts(path string, ps []Project) (string, error) {
 	old, err := os.ReadFile(path)
 	if err != nil {
 		return "", err

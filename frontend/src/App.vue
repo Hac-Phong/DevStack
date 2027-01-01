@@ -64,6 +64,7 @@ function openDB(name: string) {
   change(6);
 }
 type Project = {
+  Automatic?: boolean;
   External?: string;
   Alias?: boolean;
   Runtime: string;
@@ -79,6 +80,10 @@ type Project = {
   HTTPS: boolean;
 };
 type Settings = {
+  DomainSuffix: string;
+  SmartDomains: boolean;
+  DomainTLS: boolean;
+  AutoHosts: boolean;
   Web?: string;
   LocalMode: string;
   LocalPHP: string;
@@ -116,6 +121,8 @@ type Package = {
   URL: string;
 };
 type Result = {
+  HostsPending?: boolean;
+  HostsIssue?: string;
   Frameworks?: Record<string, string>;
   AutoMySQL: boolean;
   Config: Settings & { Projects: Project[] | null };
@@ -232,6 +239,10 @@ const selected = ref("caddy"),
     HTTPS: false,
   });
 const prefs = ref<Settings>({
+  DomainSuffix: ".test",
+  SmartDomains: false,
+  DomainTLS: true,
+  AutoHosts: false,
   LocalMode: "auto",
   LocalPHP: "8.4.29",
   PHPPort: 9000,
@@ -558,6 +569,8 @@ async function pickProject() {
     if (raw) adopt(JSON.parse(raw));
   } catch (e) { failure.value = String(e); }
 }
+const suffix = computed(() => data.value?.Config.DomainSuffix || ".test");
+const hostSites = computed(() => projects.value.filter(p => !p.Domain.endsWith(".localhost")));
 function adopt(p: Project) {
   edit();
   importing.value = true;
@@ -603,7 +616,7 @@ async function save() {
     form.value.Script = "";
     if (!form.value.PHP) form.value.PHP = "8.4.29";
   }
-  if (!form.value.Domain) form.value.Domain = form.value.Name + ".test";
+  if (!form.value.Domain) form.value.Domain = form.value.Name + suffix.value;
   const setup = !editing.value && !importing.value && (initGit.value || createDB.value || makeEnv.value);
   if (setup && createDB.value && !form.value.Database) form.value.Database = form.value.Name.replaceAll("-", "_");
   if (
@@ -619,7 +632,8 @@ async function save() {
   ) {
     popup.value = false;
     change(1);
-    if (previous !== form.value.Domain && (form.value.Domain.endsWith(".test") || previous?.endsWith(".test")))
+    if (!data.value?.Config.AutoHosts && previous !== form.value.Domain &&
+        (!form.value.Domain.endsWith(".localhost") || (previous && !previous.endsWith(".localhost"))))
       await confirmAction("hosts-apply");
   }
 }
@@ -640,7 +654,7 @@ async function confirmAction(cmd: string) {
     "clean-cache": "Xóa bộ cài đã xác minh trong packages của các gói đã cài? Tệp đang dùng trong bin được giữ nguyên.",
     "hosts-apply":
       "Cập nhật khối DevStack trong hosts? Windows sẽ hỏi quyền quản trị cho ds.exe. DevStack sao lưu trước khi ghi. Các tên miền sau sẽ trỏ về 127.0.0.1 — " +
-      (projects.value.map(p => p.Domain).join(", ") || "không còn dự án"),
+      (hostSites.value.map(p => p.Domain).join(", ") || "không còn dự án"),
     trust:
       "Thêm chứng chỉ gốc Caddy của DevStack vào kho tin cậy của tài khoản Windows này?",
     untrust: "Xóa chứng chỉ gốc DevStack khỏi kho tin cậy?",
@@ -658,7 +672,7 @@ async function agree() {
     return;
   }
   if (confirmCmd.value.startsWith("unlink:")) {
-    if (await act("Gỡ liên kết", "unlink", confirmCmd.value.slice(7)))
+    if (await act("Gỡ liên kết", "unlink", confirmCmd.value.slice(7)) && !data.value?.Config.AutoHosts)
       await confirmAction("hosts-apply");
     return;
   }
@@ -747,7 +761,7 @@ onBeforeUnmount(() => {
   <div class="shell" :class="{ compact, night: dark }">
     <div v-if="compact" class="mini">
       <div class="heading">
-        <h2>DevStack <span class="sub">1.0.5</span></h2>
+        <h2>DevStack <span class="sub">1.0.6</span></h2>
         <button class="outline" @click="resize(false)">
           <Maximize2 />{{ tr("Mở rộng", "Expand") }}
         </button>
@@ -821,7 +835,7 @@ onBeforeUnmount(() => {
       </button>
       <footer>
         <i :class="{ on: data && !data.Error }"></i>
-        {{ data ? tr("Máy cục bộ","Local") : tr("Đang kết nối","Connecting") }} <span>1.0.5</span>
+        {{ data ? tr("Máy cục bộ","Local") : tr("Đang kết nối","Connecting") }} <span>1.0.6</span>
       </footer>
     </aside>
     <main v-show="!compact">
@@ -1182,6 +1196,7 @@ onBeforeUnmount(() => {
               <button class="link" @click="open('url:' + p.Name)">
                 {{ url(p) }}<ArrowUpRight />
               </button>
+              <div v-if="p.Automatic" class="sub">Smart Domain · {{ p.Root }} · tự nhận diện</div>
               <div v-if="p.External" class="flex items-center gap-2">
                 <span class="sub truncate grow" :title="p.External">{{ p.External }}</span>
                 <button class="plain shrink-0" :disabled="!!busy" @click="confirmAction('unlink:'+p.Name)">Gỡ liên kết</button>
@@ -1234,16 +1249,14 @@ onBeforeUnmount(() => {
           </div>
           <h3>Tên miền cục bộ</h3>
           <div class="panel pad">
-            <p>
-              Xem các tên miền rồi bấm Đồng bộ hosts và xác nhận trên Windows.
-              Nếu danh sách trống, đồng bộ sẽ gỡ khối DevStack cũ.
-            </p>
-            <pre>{{
-              projects.map((p) => "127.0.0.1  " + p.Domain).join("\n")
-            }}</pre>
+            <p v-if="data.HostsIssue">{{ data.HostsIssue }}</p>
+            <p v-else-if="data.HostsPending">Có thay đổi. Đồng bộ một lần cho tất cả tên miền, kể cả khi cần gỡ các mục cũ.</p>
+            <p v-else>Hosts đã đồng bộ. Các tên miền .localhost được bỏ qua.</p>
+            <pre v-if="hostSites.length">{{ hostSites.map(p => "127.0.0.1  " + p.Domain).join("\n") }}</pre>
+            <button class="outline mr-2" @click="change(11)">Kiểm tra DNS và HTTPS</button>
             <button
               class="outline"
-              :disabled="!!busy"
+              :disabled="!!busy || !data.HostsPending"
               @click="confirmAction('hosts-apply')"
             >
               Đồng bộ hosts · quyền quản trị
@@ -1413,7 +1426,20 @@ onBeforeUnmount(() => {
                   max="65535"
                   v-model.number="prefs.PHPPort"
               /></label>
-                <label>Hiệu năng PHP
+              <div class="col-span-2 border-t pt-3">
+                <h3>Smart Domain</h3>
+                <label>Đuôi tên miền cho dự án mới và tự nhận diện
+                  <select v-model="prefs.DomainSuffix">
+                    <option v-for="ext in ['.test', '.dev.test', '.local', '.localhost']" :key="ext">{{ ext }}</option>
+                  </select>
+                </label>
+                <label class="flex gap-2 items-center"><input type="checkbox" v-model="prefs.SmartDomains" />Tự nhận diện website trong www</label>
+                <p class="sub">Chỉ bật khi tin cậy mã nguồn. DevStack phục vụ index.php hoặc index.html trong public, web hoặc htdocs. Các dự án có cấu hình riêng giữ nguyên tên miền.</p>
+                <label class="flex gap-2 items-center"><input type="checkbox" v-model="prefs.DomainTLS" :disabled="!prefs.SmartDomains" />HTTPS cho website tự nhận diện</label>
+                <label class="flex gap-2 items-center"><input type="checkbox" v-model="prefs.AutoHosts" />Tự đồng bộ khối DevStack trong hosts nếu có quyền ghi</label>
+                <p class="sub">Nếu cần quyền quản trị, vào Dự án để đồng bộ tất cả thay đổi trong một lần. Đuôi .localhost không cần ghi hosts.</p>
+              </div>
+              <label>Hiệu năng PHP
                   <select v-model="prefs.PHPProfile">
                     <option value="eco">Eco · 1 worker</option>
                     <option value="balanced">Balanced · 1–4 worker</option>
@@ -1587,10 +1613,11 @@ onBeforeUnmount(() => {
             :disabled="editing || (importing && !form.External)"
             placeholder="shop"
         /></label>
+        <p v-if="form.Automatic">Lưu chỉnh sửa sẽ tạo devstack.yaml cho dự án này và giữ cố định tên miền.</p>
         <label
           >Tên miền<input
             v-model="form.Domain"
-            :placeholder="(form.Name || 'shop') + '.test'"
+            :placeholder="(form.Name || 'shop') + suffix"
         /></label>
         <div class="grid grid-cols-2 gap-4">
           <label
@@ -1679,7 +1706,7 @@ onBeforeUnmount(() => {
           sang tên miền dự án</label
         >
         <p>
-          Dùng .test với file hosts hoặc .localhost. Với Node.js, chỉ chạy mã
+          Dùng .test, .dev.test, .local hoặc .localhost. Với Node.js, chỉ chạy mã
           tin cậy và dùng HOST=127.0.0.1, PORT theo môi trường.
         </p>
         <p v-if="failure" class="result warn mb-3">{{ failure }}</p>

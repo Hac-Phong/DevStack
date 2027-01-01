@@ -51,6 +51,11 @@ func (e *Engine) domainChecks(parent context.Context, c Config) []Check {
 	ctx, cancel := context.WithTimeout(parent, 6*time.Second)
 	defer cancel()
 	var out []Check
+	if pending, err := hostsDelta(hostsPath(), c); err != nil {
+		out = append(out, Check{Kind: "domain", Code: "hosts", Status: "warning", Detail: err.Error()})
+	} else if pending {
+		out = append(out, Check{Kind: "domain", Code: "hosts", Status: "warning", Detail: "Khối DevStack trong hosts chưa khớp. Mở Dự án để đồng bộ."})
+	}
 	links, _ := linkedProjects(e.home)
 	for _, p := range links {
 		if missingLink(p) {
@@ -62,7 +67,7 @@ func (e *Engine) domainChecks(parent context.Context, c Config) []Check {
 			out = append(out, Check{Kind: "domain", Status: "warning", Code: "timeout", Detail: "Hết thời gian kiểm tra tên miền. Thử lại."})
 			break
 		}
-		if strings.HasSuffix(p.Domain, ".test") {
+		if !strings.HasSuffix(p.Domain, ".localhost") {
 			probe, done := context.WithTimeout(ctx, 1500*time.Millisecond)
 			ips, err := net.DefaultResolver.LookupIP(probe, "ip", p.Domain)
 			done()

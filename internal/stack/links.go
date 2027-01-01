@@ -81,7 +81,7 @@ func DetectExternal(home, dir string) (Project, error) {
 	if !validName(name) {
 		return p, errors.New("Tên thư mục không tạo được tên miền hợp lệ")
 	}
-	p = Project{External: path, Runtime: "php", Name: name, Domain: name + ".test"}
+	p = Project{External: path, Runtime: "php", Name: name, Domain: name + domainSuffix(home)}
 	p.PHP, _ = preferred(home, "php", "")
 	node, _ := preferred(home, "node", "")
 	if !detectEntry(path, &p, node) {

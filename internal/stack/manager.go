@@ -74,6 +74,7 @@ func (e *Engine) watch(quit <-chan struct{}) {
 			if !e.closing {
 				e.reap()
 				e.retryFailed(time.Now())
+				e.syncDomains()
 				e.syncPHPRoutes()
 			}
 			e.mu.Unlock()

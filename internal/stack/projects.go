@@ -15,6 +15,11 @@ import (
 func (e *Engine) discover() []Project {
 	dirs, _ := os.ReadDir(e.path("www"))
 	var out []Project
+	c, _ := load(e.home)
+	registered := map[string]bool{}
+	for _, p := range c.Projects {
+		registered[p.Name] = true
+	}
 	php, _ := preferred(e.home, "php", "")
 	if php == "" {
 		php = "8.4.29"
@@ -25,14 +30,14 @@ func (e *Engine) discover() []Project {
 	}
 	for _, d := range dirs {
 		name := d.Name()
-		if !d.IsDir() || !validName(name) {
+		if !d.IsDir() || registered[name] || !validName(name) {
 			continue
 		}
 		path := e.path("www", name)
 		if _, err := os.Lstat(filepath.Join(path, "devstack.yaml")); !os.IsNotExist(err) {
 			continue
 		}
-		p := Project{Name: name, Domain: name + ".test", HTTPS: true, Runtime: "php", PHP: php}
+		p := Project{Name: name, Domain: name + c.DomainSuffix, HTTPS: true, Runtime: "php", PHP: php}
 		if detectEntry(path, &p, node) {
 			out = append(out, p)
 		}
@@ -129,7 +134,7 @@ func (e *Engine) quick(kind string, p Project) error {
 		return errors.New("Tên dự án không hợp lệ")
 	}
 	if p.Domain == "" {
-		p.Domain = p.Name + ".test"
+		p.Domain = p.Name + domainSuffix(e.home)
 	}
 	if !domainRE.MatchString(p.Domain) {
 		return errors.New("Tên miền không hợp lệ")

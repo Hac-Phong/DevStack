@@ -9,7 +9,7 @@ import (
 	"strings"
 )
 
-const help = `DevStack 1.0.5 · Windows x64
+const help = `DevStack 1.0.6 · Windows x64
  ds project <name> | ds run <name|-> <tool> [args]
  ds run - <bun|mailpit|meilisearch|adminer|minio|memcached> [args]
  ds engine mariadb|postgres|redis|mongodb <version> <port> | ds engine redis off
@@ -30,7 +30,7 @@ const help = `DevStack 1.0.5 · Windows x64
  ds install default                  Giống ds install stack
  ds packages                         Catalog và gói đã cài
  ds install php@8.3.38               Cài một gói
- ds new shop [8.4.29] [shop.test] [https]
+ ds new shop [8.4.29] [domain] [https]
  ds projects | ds discover
  ds mysql-access <version> check|generate|disable-local-confirmed
  ds daily <version> <schema> status|on|off
@@ -38,7 +38,7 @@ const help = `DevStack 1.0.5 · Windows x64
  ds php mode shop auto|shared|isolated
  ds mysql 8.4.13.1 | ds mysql off
  ds link <folder> [name] [domain] [http|https] [alias] | ds unlink <name>
- ds hosts preview|apply|remove       apply/remove cần quyền quản trị
+ ds hosts preview|status|apply|remove       apply/remove cần quyền quản trị
  ds trust | ds untrust               CA cục bộ của tài khoản hiện tại
  ds start|stop|restart [php|php-shop|caddy|mysql]
  ds status | ds doctor | ds logs php-shop
@@ -113,7 +113,7 @@ func main() {
 			r.Text, err = stack.ExtraAction(home, args[1], args[2], n, "")
 		}
 	case "version":
-		r.Text = "1.0.5"
+		r.Text = "1.0.6"
 	case "db":
 		req := stack.DBRequest{Action: "schemas"}
 		if len(args) > 1 {

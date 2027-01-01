@@ -1,4 +1,14 @@
-# DevStack 1.0.5 · Windows 10/11 x64
+# DevStack 1.0.6 · Windows 10/11 x64
+
+## 1.0.6 · Smart Domain
+
+- Dừng dịch vụ, vào **Cài đặt → Smart Domain** và bật tự nhận diện nếu bạn tin cậy mã nguồn trong `www`. Chọn đuôi mặc định **.test**, **.dev.test**, **.local** hoặc **.localhost**. Đổi đuôi không đổi tên miền đã lưu của dự án hiện có.
+- DevStack nhận diện thư mục có tên hợp lệ như `www/shop/public/index.php` hoặc `www/blog/web/index.html`. Hỗ trợ `public`, `web`, `htdocs`. Không tự chạy script Node.js, không dùng thư mục gốc kho mã làm web root. Dự án bên ngoài vẫn dùng Liên kết thư mục.
+- Khi Caddy chạy, DevStack kiểm tra thay đổi khoảng 3 giây một lần và cập nhật tuyến khi thêm, đổi tên hoặc gỡ thư mục. Website tự nhận diện dùng phiên bản PHP của localhost. Lưu chỉnh sửa sẽ tạo `devstack.yaml` để cố định cấu hình.
+- HTTPS mặc định bật cho website tự nhận diện. Dùng **Cài đặt → HTTPS cục bộ** để tin cậy CA nếu bạn kiểm soát máy chủ. Xem tình trạng DNS, hosts và chứng chỉ trong **Sức khỏe hệ thống**.
+- Tùy chọn tự đồng bộ chỉ sửa khối DevStack trong hosts khi có quyền ghi và sao lưu trước mỗi thay đổi. Nếu Windows yêu cầu quyền quản trị, vào **Dự án → Đồng bộ hosts** để áp dụng nhiều tên miền trong một lần. Đuôi .localhost được bỏ qua. Lệnh `ds hosts status` kiểm tra trạng thái mà không ghi tệp.
+
+Tự nhận diện và tự ghi hosts mặc định tắt. Chủ động bật từng tùy chọn khi cần.
 
 ## 1.0.5 · Runtime Optimization
 
