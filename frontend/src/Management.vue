@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { phpSites, sharedPHP, groupPrompt } from "./phpGroup";
 import { ref, computed, onMounted } from "vue";
 import {
   Play,
@@ -21,7 +22,10 @@ const api = window.go.main.App,
 const packages = (k: string) =>
   props.data.Packages.filter((p: any) => p.Kind === k);
 const installed = (k: string) => packages(k).filter((p: any) => p.Installed);
-const auto = ref<string[]>(props.data.Policy?.Auto || []),
+const saved: string[] = props.data.Policy?.Auto || [];
+const auto = ref<string[]>(props.data.Services?.filter((s: any) =>
+  saved.includes(s.ID) || s.Members?.some((name: string) => saved.includes("php-" + name))
+).map((s: any) => s.ID) || []),
   resume = ref(!!props.data.Policy?.Resume),
   recover = ref(!!props.data.Policy?.Recover);
 const pending = ref(false),
@@ -35,6 +39,14 @@ const pending = ref(false),
   confirm = ref(""),
   confirmation = ref<() => Promise<void>>();
 const blocked = computed(() => !!props.busy || pending.value);
+function toggleService(s: any) {
+  if (s.State === "missing") return emit("nav", 2);
+  const toggle = async () => {
+    await props.act("Dịch vụ " + s.ID, s.PID ? "stop" : "start", s.ID);
+  };
+  if (s.PID && sharedPHP(s)) return ask(groupPrompt(s, "stop"), toggle);
+  return toggle();
+}
 function ask(text: string, action: () => Promise<void>) {
   confirmation.value = action;
   confirm.value = text;
@@ -242,9 +254,13 @@ onMounted(() => {
             />
             <div class="min-w-0 grow">
               <strong>{{ s.ID }}</strong> · {{ s.Version }}
+              <details v-if="sharedPHP(s)" class="sub break-words">
+                <summary class="cursor-pointer">PHP dùng chung · {{ phpSites(s).length }} site · {{ s.Ports.length }} worker</summary>
+                {{ phpSites(s).join(", ") }}
+              </details>
               <div class="sub">
                 Cổng {{ s.Ports.join(" / ") }}
-                {{ s.PID ? " · PID " + s.PID : "" }}
+                {{ s.PID ? " · PID " + s.PIDs.join(" / ") : "" }}
               </div>
             </div>
             <div v-if="s.PID" class="mono text-right">
@@ -265,11 +281,7 @@ onMounted(() => {
             <button
               class="outline"
               :disabled="blocked"
-              @click="
-                s.State === 'missing'
-                  ? emit('nav', 2)
-                  : act('Dịch vụ ' + s.ID, s.PID ? 'stop' : 'start', s.ID)
-              "
+              @click="toggleService(s)"
             >
               <Square v-if="s.PID" /><Download
                 v-else-if="s.State === 'missing'"

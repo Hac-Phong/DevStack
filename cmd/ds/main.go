@@ -9,7 +9,7 @@ import (
 	"strings"
 )
 
-const help = `DevStack 1.0.3 · Windows x64
+const help = `DevStack 1.0.4 · Windows x64
  ds project <name> | ds run <name|-> <tool> [args]
  ds run - <bun|mailpit|meilisearch|adminer|minio|memcached> [args]
  ds engine mariadb|postgres|redis|mongodb <version> <port> | ds engine redis off
@@ -35,6 +35,7 @@ const help = `DevStack 1.0.3 · Windows x64
  ds mysql-access <version> check|generate|disable-local-confirmed
  ds daily <version> <schema> status|on|off
  ds php use shop 8.3.38
+ ds php mode shop auto|shared|isolated
  ds mysql 8.4.13.1 | ds mysql off
  ds link <folder> [name] [domain] [http|https] [alias] | ds unlink <name>
  ds hosts preview|apply|remove       apply/remove cần quyền quản trị
@@ -112,7 +113,7 @@ func main() {
 			r.Text, err = stack.ExtraAction(home, args[1], args[2], n, "")
 		}
 	case "version":
-		r.Text = "1.0.3"
+		r.Text = "1.0.4"
 	case "db":
 		req := stack.DBRequest{Action: "schemas"}
 		if len(args) > 1 {
@@ -220,7 +221,10 @@ func main() {
 			}
 		case "status", "start", "restart", "stop", "doctor":
 			for _, s := range r.Services {
-				fmt.Printf("%-20s %-12s %-13s pid=%d ports=%v %s\n", s.ID, s.Version, s.State, s.PID, s.Ports, strings.TrimSpace(s.Detail))
+				fmt.Printf("%-20s %-12s %-13s pids=%v ports=%v %s\n", s.ID, s.Version, s.State, s.PIDs, s.Ports, strings.TrimSpace(s.Detail))
+				if len(s.Members) > 0 {
+					fmt.Println("  →", strings.Join(s.Members, ", "))
+				}
 			}
 			if args[0] == "status" && len(r.Services) == 0 {
 				fmt.Println("Chưa có dịch vụ. Dùng ds localhost auto hoặc bật MySQL")

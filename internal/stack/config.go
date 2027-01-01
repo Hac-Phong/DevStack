@@ -28,9 +28,11 @@ type Settings struct {
 	LocalMode                          string
 	LocalPHP                           string
 	PHPPort                            int
+	PHPWorkers                         int
 	LocalTLS                           bool
 }
 type Project struct {
+	PHPMode  string `yaml:"phpmode,omitempty"`
 	External string `yaml:"external,omitempty"`
 	Alias    bool
 	Runtime  string
@@ -178,6 +180,9 @@ func (c Config) validate(home string) error {
 	if !verRE.MatchString(c.Caddy) || c.MySQL != "" && !verRE.MatchString(c.MySQL) {
 		return errors.New("Phiên bản dịch vụ không hợp lệ")
 	}
+	if c.PHPWorkers < 0 || c.PHPWorkers > 4 {
+		return errors.New("Số worker PHP phải từ 1 đến 4")
+	}
 	if !slices.Contains([]string{"auto", "always", "off"}, c.LocalMode) || !verRE.MatchString(c.LocalPHP) || c.PHPPort < 1 || c.PHPPort > 65535 {
 		return errors.New("Kiểm tra chế độ localhost, phiên bản PHP và cổng FastCGI")
 	}
@@ -197,6 +202,9 @@ func (c Config) validate(home string) error {
 			if err := checkExternal(home, p.External); err != nil {
 				return err
 			}
+		}
+		if !slices.Contains([]string{"", "auto", "shared", "isolated"}, p.PHPMode) {
+			return fmt.Errorf("Chế độ PHP không hợp lệ: %s", p.Name)
 		}
 		if p.Runtime != "" && p.Runtime != "php" && p.Runtime != "node" || p.Node != "" && !verRE.MatchString(p.Node) || p.Runtime == "node" && p.Node == "" || p.Script != "" && !regexp.MustCompile("^[a-zA-Z0-9][a-zA-Z0-9:_-]{0,64}$").MatchString(p.Script) || p.Database != "" && !regexp.MustCompile("^[a-zA-Z0-9_]{1,64}$").MatchString(p.Database) {
 			return fmt.Errorf("Runtime, script hoặc database không hợp lệ: %s", p.Name)

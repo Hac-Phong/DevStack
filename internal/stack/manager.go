@@ -54,7 +54,7 @@ func (e *Engine) startup() error {
 	}
 	var failures []error
 	for _, s := range e.plan(c) {
-		if slices.Contains(ids, s.ID) || (!e.policy.Resume && s.ID == "mysql" && exists(e.path("config", "mysql-autostart"))) {
+		if slices.ContainsFunc(ids, s.matchesID) || (!e.policy.Resume && s.ID == "mysql" && exists(e.path("config", "mysql-autostart"))) {
 			if err = e.start(s.ID); err != nil {
 				failures = append(failures, err)
 			}
@@ -109,6 +109,14 @@ func (e *Engine) retryFailed(now time.Time) {
 func (e *Engine) metadata(s *Service, p *process) {
 	s.Seconds = int64(time.Since(p.since).Seconds())
 	cpu, ram := processStats(s.PID)
+	s.PIDs = []int{s.PID}
+	for _, worker := range p.workers {
+		pid := worker.Process.Pid
+		s.PIDs = append(s.PIDs, pid)
+		wc, wr := processStats(pid)
+		cpu += wc
+		ram += wr
+	}
 	s.RAM = ram
 	now := time.Now()
 	if p.lastSample.IsZero() {
@@ -177,7 +185,7 @@ func (e *Engine) movePort(id, from, to string) error {
 		c.Engines[id] = x
 	} else if id == "mysql" {
 		c.DBPort = b
-	} else if id == "php" {
+	} else if id == "php" && a == c.PHPPort {
 		c.PHPPort = b
 	} else if web(id) || id == "caddy" {
 		switch a {
@@ -247,49 +255,59 @@ func (e *Engine) reconcile(old Config) error {
 		return err
 	}
 	activeWeb := e.running["caddy"] != nil
-	var errs []error
-	for _, prev := range old.Projects {
-		if !slices.ContainsFunc(c.Projects, func(p Project) bool { return p.Name == prev.Name }) {
-			for _, prefix := range []string{"php-", "node-"} {
-				if e.running[prefix+prev.Name] != nil {
-					errs = append(errs, e.stop(prefix+prev.Name))
-				}
-			}
+	next := e.runtimes(c)
+	desired := map[string]Service{}
+	for _, s := range next {
+		desired[s.ID] = s
+	}
+	changed := map[string]bool{}
+	for _, p := range c.Projects {
+		if !slices.Contains(old.Projects, p) {
+			changed[p.Name] = true
 		}
 	}
-	if activeWeb && !old.local() && c.local() {
-		errs = append(errs, e.start("php"))
-	}
-	if old.local() && !c.local() {
-		errs = append(errs, e.stop("php"))
-	}
-	for _, p := range c.Projects {
-		if slices.Contains(old.Projects, p) {
+	// Capture membership before stopping anything. A split, merge or leader
+	// change can reuse ports that are still held by another group.
+	active := map[string]bool{}
+	var errs []error
+	for id, proc := range e.running {
+		prev := proc.spec
+		if prev.Kind != "php" && prev.Kind != "node" {
 			continue
 		}
-		restart := activeWeb
-		for _, prefix := range []string{"node-", "php-"} {
-			id := prefix + p.Name
-			if e.running[id] != nil {
-				restart = true
-				errs = append(errs, e.stop(id))
-			}
+		active[id] = true
+		for _, name := range prev.Members {
+			active["php-"+name] = true
 		}
-		if restart {
-			prefix := "php-"
-			if p.Runtime == "node" {
-				prefix = "node-"
-			}
-			if err := e.start(prefix + p.Name); err != nil {
-				errs = append(errs, err)
-			}
+		want, ok := desired[id]
+		if !ok || prev.Version != want.Version || prev.iniHash != want.iniHash || !slices.Equal(prev.Ports, want.Ports) || (prev.Kind == "node" && changed[strings.TrimPrefix(id, "node-")]) {
+			delete(e.retry, id)
+			errs = append(errs, e.stop(id))
+		} else {
+			proc.spec.Members = want.Members
+		}
+	}
+	for _, s := range next {
+		if e.running[s.ID] != nil {
+			continue
+		}
+		start := active[s.ID] || (activeWeb && s.ID == "php" && (!old.local() || old.LocalPHP != c.LocalPHP))
+		if s.Kind == "node" {
+			name := strings.TrimPrefix(s.ID, "node-")
+			start = start || active["php-"+name] || (activeWeb && changed[name])
+		}
+		for _, name := range s.Members {
+			start = start || active["php-"+name] || active["node-"+name] || (activeWeb && changed[name])
+		}
+		if start {
+			errs = append(errs, e.start(s.ID))
 		}
 	}
 	if err := e.refreshWeb(); err != nil {
 		errs = append(errs, err)
 	}
 	if err = errors.Join(errs...); err != nil {
-		return fmt.Errorf("Đã lưu dự án. Kiểm tra dịch vụ bị lỗi · %w", err)
+		return fmt.Errorf("Đã lưu cấu hình. Kiểm tra dịch vụ bị lỗi · %w", err)
 	}
 	return nil
 }
@@ -324,25 +342,24 @@ func (e *Engine) switchPHP(version string) error {
 	if err != nil {
 		return err
 	}
+	old := c
 	was := e.running["php"] != nil
-	old := c.LocalPHP
-	if was {
-		if err = e.stop("php"); err != nil {
-			return err
-		}
-	}
 	c.LocalPHP = v
 	path := e.path("config", "settings.yaml")
-	if err = writeYAML(path, c.Settings); err == nil && was {
-		err = e.start("php")
-	}
-	if err != nil {
-		c.LocalPHP = old
-		_ = writeYAML(path, c.Settings)
-		if was {
-			_ = e.start("php")
-		}
+	if err = writeYAML(path, c.Settings); err != nil {
 		return err
+	}
+	if len(e.running) > 0 && c.local() {
+		if err = e.reconcile(old); err != nil {
+			if rollback := writeYAML(path, old.Settings); rollback != nil {
+				return errors.Join(err, rollback)
+			}
+			restore := e.reconcile(c)
+			if was && e.running["php"] == nil {
+				restore = errors.Join(restore, e.start("php"))
+			}
+			return errors.Join(err, restore)
+		}
 	}
 	return SetGlobal(e.home, "php", v)
 }

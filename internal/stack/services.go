@@ -17,6 +17,9 @@ import (
 )
 
 type Service struct {
+	Members                          []string
+	PIDs                             []int
+	iniHash                          string
 	CPU                              float64
 	RAM                              uint64
 	Seconds                          int64
@@ -27,6 +30,7 @@ type Service struct {
 	PID                              int
 }
 type process struct {
+	workers           []*exec.Cmd
 	startErr          string
 	since, lastSample time.Time
 	cpu, percent      float64
@@ -71,15 +75,8 @@ func (e *Engine) plan(c Config) []Service {
 		}
 	}
 	httpOn, tlsOn := c.local(), c.local() && c.LocalTLS
-	if c.local() {
-		out = append(out, Service{ID: "php", Kind: "php", Version: c.LocalPHP, Ports: []int{c.PHPPort}})
-	}
+	out = append(out, e.runtimes(c)...)
 	for _, p := range c.Projects {
-		kind, v := "php", p.PHP
-		if p.Runtime == "node" {
-			kind, v = "node", p.Node
-		}
-		out = append(out, Service{ID: kind + "-" + p.Name, Kind: kind, Version: v, Ports: []int{p.Port}})
 		if p.HTTPS {
 			tlsOn = true
 		} else {
@@ -113,7 +110,7 @@ func (e *Engine) plan(c Config) []Service {
 				out[i].State = "unhealthy"
 				out[i].Detail = proc.startErr
 			}
-			if proc.spec.Version != s.Version || !slices.Equal(proc.spec.Ports, s.Ports) {
+			if proc.spec.Version != s.Version || proc.spec.iniHash != s.iniHash || !slices.Equal(proc.spec.Ports, s.Ports) {
 				out[i].Detail = "Cần khởi động lại"
 			}
 			if s.Kind == "mysql" {
@@ -164,8 +161,9 @@ func (e *Engine) caddyfile(c Config) string {
 		c.HTTP = c.Upstream
 	}
 	fmt.Fprintf(&b, "{\n admin off\n auto_https disable_redirects\n skip_install_trust\n http_port %d\n https_port %d\n storage file_system {\n root \"%s\"\n }\n}\n", c.HTTP, c.HTTPS, filepath.ToSlash(e.path("data", "caddy")))
-	e.localSite(&b, c)
-	e.shareSite(&b, c)
+	upstreams := e.phpUpstreams(c)
+	e.localSite(&b, c, upstreams[""])
+	e.shareSite(&b, c, upstreams)
 	for _, p := range c.Projects {
 		scheme, port, tls := "http", c.HTTP, ""
 		if p.HTTPS {
@@ -175,7 +173,7 @@ func (e *Engine) caddyfile(c Config) string {
 			fmt.Fprintf(&b, "%s://%s:%d {\n bind 127.0.0.1\n%s reverse_proxy %s\n log\n}\n", scheme, p.Domain, port, tls, addr(p.Port))
 			continue
 		}
-		fmt.Fprintf(&b, "%s://%s:%d {\n bind 127.0.0.1\n%s root * \"%s\"\n @private path /.env /.env.* /.git/* /devstack.yaml\n respond @private 404\n php_fastcgi %s\n file_server\n log\n}\n", scheme, p.Domain, port, tls, filepath.ToSlash(filepath.Join(p.Directory(e.home), p.Root)), addr(p.Port))
+		fmt.Fprintf(&b, "%s://%s:%d {\n bind 127.0.0.1\n%s root * \"%s\"\n @private path /.env /.env.* /.git/* /devstack.yaml\n respond @private 404\n php_fastcgi %s\n file_server\n log\n}\n", scheme, p.Domain, port, tls, filepath.ToSlash(filepath.Join(p.Directory(e.home), p.Root)), upstreams[p.Name])
 	}
 	return b.String()
 }
@@ -364,10 +362,27 @@ func (e *Engine) launch(s Service, c Config) error {
 			return err
 		}
 	}
+	if s.Kind == "php" {
+		for _, port := range s.Ports[1:] {
+			workerArgs := slices.Clone(args)
+			workerArgs[1] = addr(port)
+			worker := exec.Command(exe, workerArgs...)
+			worker.Dir, worker.Env, worker.WaitDelay = cmd.Dir, cmd.Env, cmd.WaitDelay
+			worker.Stdout, worker.Stderr = log, log
+			hide(worker)
+			if err := worker.Start(); err != nil {
+				_ = cmd.Process.Kill()
+				p.waitWorkers()
+				return fmt.Errorf("PHP worker %d: %w", port, err)
+			}
+			p.workers = append(p.workers, worker)
+		}
+	}
 	e.running[s.ID] = p
 	owned = false
+	var exited *exec.Cmd
 	go func() {
-		_ = cmd.Wait()
+		exited = p.waitWorkers()
 		log.file.Close()
 		if p.closeTree != nil {
 			p.closeTree()
@@ -379,10 +394,10 @@ func (e *Engine) launch(s Service, c Config) error {
 		select {
 		case <-p.done:
 			delete(e.running, s.ID)
-			if _, detail := diagnose(string(log.tail)+"\n"+cmd.ProcessState.String(), nil); detail != "" {
+			if _, detail := diagnose(string(log.tail)+"\n"+exited.ProcessState.String(), nil); detail != "" {
 				return fmt.Errorf("%s Xem logs/%s.log", detail, s.ID)
 			}
-			return fmt.Errorf("Tiến trình đã thoát (%s), xem %s", cmd.ProcessState, file)
+			return fmt.Errorf("Tiến trình đã thoát (%s), xem %s", exited.ProcessState, file)
 		case <-time.After(120 * time.Millisecond):
 		}
 		ok := true
@@ -495,7 +510,7 @@ func (e *Engine) start(target string) error {
 	var issues []error
 	found := false
 	for _, s := range plan {
-		if target != "" && target != s.ID {
+		if target != "" && !s.matchesID(target) {
 			continue
 		}
 		found = true

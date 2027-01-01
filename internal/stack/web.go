@@ -56,7 +56,7 @@ http {
 	fmt.Fprintf(&b, "ProxyRequests Off\nProxyPreserveHost On\nProxyPass / http://127.0.0.1:%d/ upgrade=websocket\nProxyPassReverse / http://127.0.0.1:%d/\n<Location />\n Require all granted\n</Location>\n", c.Upstream, c.Upstream)
 	return []string{"-X", "-f", dest}, writeFile(dest, []byte(b.String()))
 }
-func (e *Engine) shareSite(b *strings.Builder, c Config) {
+func (e *Engine) shareSite(b *strings.Builder, c Config, upstream map[string]string) {
 	if c.LANProject == "" {
 		return
 	}
@@ -68,7 +68,7 @@ func (e *Engine) shareSite(b *strings.Builder, c Config) {
 		if p.Runtime == "node" {
 			fmt.Fprintf(b, " reverse_proxy %s\n", addr(p.Port))
 		} else {
-			fmt.Fprintf(b, " root * \"%s\"\n @private path_regexp private (^|/)[.]|/devstack[.]yaml$\n respond @private 404\n php_fastcgi %s\n file_server\n", filepath.ToSlash(filepath.Join(p.Directory(e.home), p.Root)), addr(p.Port))
+			fmt.Fprintf(b, " root * \"%s\"\n @private path_regexp private (^|/)[.]|/devstack[.]yaml$\n respond @private 404\n php_fastcgi %s\n file_server\n", filepath.ToSlash(filepath.Join(p.Directory(e.home), p.Root)), upstream[p.Name])
 		}
 		b.WriteString(" log\n}\n")
 	}

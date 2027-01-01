@@ -1,4 +1,23 @@
-# DevStack 1.0.3 · Windows 10/11 x64
+# DevStack 1.0.4 · Windows 10/11 x64
+
+## 1.0.4 · Shared PHP Runtime
+
+DevStack có thể dùng chung PHP FastCGI cho localhost và các dự án trong hoặc ngoài `www`. Mỗi website giữ tên miền và thư mục gốc riêng. Vào **Dự án → Sửa → Chế độ PHP** để chọn cách chạy.
+
+- **Auto** mặc định cho cả dự án cũ. Các site cùng phiên bản PHP và không có tệp INI riêng dùng chung một nhóm. Dự án có `config/php-<tên>.ini` chạy riêng.
+- **Shared** dùng chung như Auto. Nếu có tệp INI riêng, chỉ ghép với dự án khác cũng chọn Shared, cùng phiên bản và có nội dung INI giống hệt.
+- **Isolated** luôn có tiến trình riêng. Chọn chế độ này nếu cần khởi động lại PHP độc lập.
+
+Trong **Cài đặt**, chọn tối đa 1–4 worker cho mỗi nhóm sau khi dừng dịch vụ. Mặc định là 2. Số worker thực tế bằng số dự án trong nhóm, tối thiểu 1 và không vượt giới hạn. Localhost không làm tăng số worker. Caddy ưu tiên worker có ít kết nối đang hoạt động. DevStack giữ cổng của mỗi dự án để dùng khi cần thêm worker hoặc tách nhóm.
+
+Mở **Tổng quan** hoặc **Dịch vụ** và bung danh sách site để xem các dự án dùng chung. Lệnh chạy, dừng, khởi động lại và xem log theo tên cũ `php-<tên>` áp dụng cho cả nhóm. Nếu chỉnh tệp INI riêng bằng tay, hãy dừng toàn bộ dịch vụ trước rồi chạy lại để Caddy cập nhật tuyến FastCGI.
+
+```powershell
+.\ds.exe php mode shop isolated
+.\ds.exe php mode shop shared
+.\ds.exe php mode shop auto
+.\ds.exe status
+```
 
 ## 1.0.3 · PHP Upload Fix
 

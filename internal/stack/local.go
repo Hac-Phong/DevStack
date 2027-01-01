@@ -38,6 +38,9 @@ func (c *Config) localDefaults(home string) {
 			}
 		}
 	}
+	if c.PHPWorkers == 0 {
+		c.PHPWorkers = 2
+	}
 	if c.PHPPort == 0 {
 		c.PHPPort = 9000
 		for c.PHPPort == c.HTTP || c.PHPPort == c.HTTPS || c.PHPPort == c.DBPort {
@@ -76,7 +79,7 @@ func (e *Engine) dashboard(c Config) error {
 
 // Explicit routes keep the other projects' trees out of the shared web root.
 // Serve the fallback from run, leaving all files in www owned by the user.
-func (e *Engine) localSite(b *strings.Builder, c Config) {
+func (e *Engine) localSite(b *strings.Builder, c Config, upstream string) {
 	if !c.local() {
 		return
 	}
@@ -109,7 +112,7 @@ func (e *Engine) localSite(b *strings.Builder, c Config) {
 http://localhost:%d, http://127.0.0.1:%d {
  import devstack_local
 }
-`, filepath.ToSlash(e.path("www")), c.aliases(), filepath.ToSlash(e.path("run", "localhost")), addr(c.PHPPort), addr(c.PHPPort), c.HTTP, c.HTTP)
+`, filepath.ToSlash(e.path("www")), c.aliases(), filepath.ToSlash(e.path("run", "localhost")), upstream, upstream, c.HTTP, c.HTTP)
 	if c.LocalTLS {
 		fmt.Fprintf(b, "https://localhost:%d {\n tls internal\n import devstack_local\n}\n", c.HTTPS)
 	}

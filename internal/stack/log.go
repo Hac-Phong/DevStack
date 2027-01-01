@@ -2,6 +2,7 @@ package stack
 
 import (
 	"os"
+	"sync"
 	"time"
 )
 
@@ -10,6 +11,7 @@ const logLimit = 8 << 20
 // os/exec uses one copy goroutine when stdout and stderr share this writer.
 // Only read tail after Wait, so diagnostics cannot pick up a previous run.
 type serviceLog struct {
+	mu    sync.Mutex
 	file  *os.File
 	size  int64
 	tail  []byte
@@ -30,6 +32,9 @@ func openServiceLog(path string) (*serviceLog, error) {
 }
 
 func (l *serviceLog) Write(b []byte) (int, error) {
+	// Multiple FastCGI workers can write to this log concurrently.
+	l.mu.Lock()
+	defer l.mu.Unlock()
 	if l.size+int64(len(b)) > logLimit && time.Now().After(l.retry) {
 		path := l.file.Name()
 		l.file.Close()

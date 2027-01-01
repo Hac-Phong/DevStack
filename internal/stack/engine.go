@@ -131,6 +131,19 @@ func (e *Engine) execute(a []string) (string, error) {
 	}
 	id := arg(1)
 	switch a[0] {
+	case "start", "stop", "restart", "logs", "port":
+		if strings.HasPrefix(id, "php-") {
+			if c, err := load(e.home); err == nil {
+				for _, s := range e.runtimes(c) {
+					if s.matchesID(id) {
+						id = s.ID
+						break
+					}
+				}
+			}
+		}
+	}
+	switch a[0] {
 	case "status", "packages", "projects":
 		return "", nil
 	case "restore-redis":
@@ -366,7 +379,11 @@ func (e *Engine) projectCommand(a []string) (string, error) {
 		e.event(p.Name, "Đã lưu project")
 		return "Đã lưu project", nil
 	case "node", "php":
-		if id != "use" {
+		mode := a[0] == "php" && id == "mode"
+		if mode && (len(a) != 4 || arg(3) == "") {
+			return "", errors.New("php mode <project> auto|shared|isolated")
+		}
+		if id != "use" && !mode {
 			return "", errors.New("php use <project> <version>")
 		}
 		c, err := load(e.home)
@@ -375,6 +392,13 @@ func (e *Engine) projectCommand(a []string) (string, error) {
 		}
 		for _, p := range c.Projects {
 			if p.Name == arg(2) {
+				if mode {
+					if p.Runtime == "node" {
+						return "", errors.New("Cần chọn dự án PHP")
+					}
+					p.PHPMode = arg(3)
+					return "Đã đổi chế độ PHP", e.saveProject(p, false)
+				}
 				if a[0] == "node" {
 					p.Node = arg(3)
 				} else {

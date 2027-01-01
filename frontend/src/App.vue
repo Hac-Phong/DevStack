@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { phpSites, sharedPHP, groupPrompt } from "./phpGroup";
 import { computed, ref, onMounted, onBeforeUnmount, nextTick } from "vue";
 import {
   Layers3,
@@ -73,6 +74,7 @@ type Project = {
   Domain: string;
   Root: string;
   PHP: string;
+  PHPMode?: string;
   Port: number;
   HTTPS: boolean;
 };
@@ -81,6 +83,7 @@ type Settings = {
   LocalMode: string;
   LocalPHP: string;
   PHPPort: number;
+  PHPWorkers: number;
   LocalTLS: boolean;
   HTTP: number;
   HTTPS: number;
@@ -98,6 +101,8 @@ type Service = {
   State: string;
   Detail: string;
   PID: number;
+  PIDs?: number[];
+  Members?: string[];
 };
 type Package = {
   Cached: number;
@@ -227,6 +232,7 @@ const prefs = ref<Settings>({
   LocalMode: "auto",
   LocalPHP: "8.4.29",
   PHPPort: 9000,
+  PHPWorkers: 2,
   LocalTLS: true,
   HTTP: 80,
   HTTPS: 443,
@@ -313,8 +319,21 @@ const found = computed(() =>
 );
 function processFor(p: Project) {
   return services.value.find(
-    (s) => s.ID === (p.Runtime === "node" ? "node-" : "php-") + p.Name,
+    (s) => p.Runtime === "node"
+      ? s.ID === "node-" + p.Name
+      : s.Members?.includes(p.Name),
   );
+}
+function serviceAction(s?: Service, restart = false) {
+  if (!s) return;
+  if (s.State === "missing") return change(2);
+  const action = restart ? "restart" : s.PID ? "stop" : "start";
+  if (s.PID && sharedPHP(s)) {
+    confirmCmd.value = "group:" + action + ":" + s.ID;
+    detail.value = groupPrompt(s, action);
+    return;
+  }
+  return act(s.ID, action, s.ID);
 }
 const healthy = computed(
   () => services.value.filter((s) => s.State === "running" && !s.Detail).length,
@@ -538,7 +557,7 @@ async function pickProject() {
 function adopt(p: Project) {
   edit();
   importing.value = true;
-  form.value = { ...p };
+  form.value = { ...p, PHPMode: p.PHPMode || "auto" };
 }
 function edit(p?: Project) {
   initGit.value = createDB.value = makeEnv.value = false;
@@ -547,10 +566,11 @@ function edit(p?: Project) {
   kind.value = "php";
   importing.value = false;
   form.value = p
-    ? { ...p, Runtime: p.Runtime || "php" }
+    ? { ...p, PHPMode: p.PHPMode || "auto", Runtime: p.Runtime || "php" }
     : {
         Name: "",
         Runtime: "php",
+        PHPMode: "auto",
         Node: "",
         Script: "",
         Database: "",
@@ -628,6 +648,11 @@ async function confirmAction(cmd: string) {
 const confirmCmd = ref("");
 async function agree() {
   detail.value = "";
+  if (confirmCmd.value.startsWith("group:")) {
+    const [, action, id] = confirmCmd.value.split(":");
+    await act(id, action, id);
+    return;
+  }
   if (confirmCmd.value.startsWith("unlink:")) {
     if (await act("Gỡ liên kết", "unlink", confirmCmd.value.slice(7)))
       await confirmAction("hosts-apply");
@@ -718,7 +743,7 @@ onBeforeUnmount(() => {
   <div class="shell" :class="{ compact, night: dark }">
     <div v-if="compact" class="mini">
       <div class="heading">
-        <h2>DevStack <span class="sub">1.0.3</span></h2>
+        <h2>DevStack <span class="sub">1.0.4</span></h2>
         <button class="outline" @click="resize(false)">
           <Maximize2 />{{ tr("Mở rộng", "Expand") }}
         </button>
@@ -792,7 +817,7 @@ onBeforeUnmount(() => {
       </button>
       <footer>
         <i :class="{ on: data && !data.Error }"></i>
-        {{ data ? tr("Máy cục bộ","Local") : tr("Đang kết nối","Connecting") }} <span>1.0.3</span>
+        {{ data ? tr("Máy cục bộ","Local") : tr("Đang kết nối","Connecting") }} <span>1.0.4</span>
       </footer>
     </aside>
     <main v-show="!compact">
@@ -1016,7 +1041,9 @@ onBeforeUnmount(() => {
                 </div>
                 <div class="min-w-0">
                   <strong class="block truncate" :title="s.ID">{{
-                    s.ID === "php"
+                    sharedPHP(s)
+                      ? "PHP dùng chung"
+                      : s.ID === "php"
                       ? "PHP · localhost"
                       : s.ID === "caddy"
                         ? "Caddy"
@@ -1025,12 +1052,16 @@ onBeforeUnmount(() => {
                           : s.ID
                   }}</strong>
                   <div class="sub">{{ s.Version }}</div>
+                  <details v-if="sharedPHP(s)" class="sub break-words">
+                    <summary class="cursor-pointer">{{ phpSites(s).length }} site · {{ s.Ports.length }} worker</summary>
+                    <div v-for="name in phpSites(s)" :key="name">{{ name }}</div>
+                  </details>
                 </div>
               </div>
               <span class="mono">{{ s.Ports.join(" / ") }}</span>
               <span
                 :class="'badge ' + s.State"
-                :title="s.Detail || 'PID ' + s.PID"
+                :title="s.Detail || 'PID ' + (s.PIDs || []).join(', ')"
                 ><i></i>{{ en ? s.State : labels[s.State] }}</span
               >
               <div class="flex justify-end gap-1">
@@ -1050,7 +1081,7 @@ onBeforeUnmount(() => {
                   class="icon"
                   :disabled="!!busy"
                   :title="s.PID ? 'Dừng' : 'Chạy'"
-                  @click="act(s.ID, s.PID ? 'stop' : 'start', s.ID)"
+                  @click="serviceAction(s)"
                 >
                   <Square v-if="s.PID" /><Play v-else />
                 </button>
@@ -1058,7 +1089,7 @@ onBeforeUnmount(() => {
                   class="icon"
                   title="Khởi động lại"
                   :disabled="!s.PID || !!busy"
-                  @click="act(s.ID, 'restart', s.ID)"
+                  @click="serviceAction(s, true)"
                 >
                   <RotateCw />
                 </button>
@@ -1155,7 +1186,7 @@ onBeforeUnmount(() => {
                 <span class="badge">{{
                   p.Runtime === "node" ? "Node " + p.Node : "PHP " + p.PHP
                 }}</span
-                ><span class="mono">:{{ p.Port }}</span
+                ><span class="mono"> :{{ processFor(p)?.Ports.join(" / ") || p.Port }}</span
                 ><button
                   class="icon ml-auto"
                   title="Mở Terminal"
@@ -1183,23 +1214,15 @@ onBeforeUnmount(() => {
                 </button>
                 <button
                   class="outline"
-                  :disabled="!!busy"
-                  @click="
-                    processFor(p)?.State === 'missing'
-                      ? change(2)
-                      : act(
-                          p.Name,
-                          processFor(p)?.PID ? 'stop' : 'start',
-                          processFor(p)?.ID || '',
-                        )
-                  "
+                  :disabled="!!busy || !processFor(p)"
+                  @click="serviceAction(processFor(p))"
                 >
                   {{
                     processFor(p)?.PID
-                      ? "Dừng"
+                      ? (sharedPHP(processFor(p)) ? "Dừng nhóm" : "Dừng")
                       : processFor(p)?.State === "missing"
                         ? "Cài gói"
-                        : "Chạy"
+                        : (sharedPHP(processFor(p)) ? "Chạy nhóm" : "Chạy")
                   }}
                 </button>
               </div>
@@ -1594,6 +1617,14 @@ onBeforeUnmount(() => {
             </select></label
           >
         </div>
+        <label v-if="form.Runtime === 'php'">Chế độ PHP
+          <select v-model="form.PHPMode">
+            <option value="auto">Auto · dùng chung nếu không có INI riêng</option>
+            <option value="shared">Shared · cho phép dùng chung khi INI giống hệt</option>
+            <option value="isolated">Isolated · chạy PHP riêng</option>
+          </select>
+          <span class="sub">Chỉ các site cùng phiên bản PHP mới có thể dùng chung. Dừng nhóm sẽ dừng PHP cho mọi site trong nhóm.</span>
+        </label>
         <label v-if="form.Runtime === 'node' && !useTemplate"
           >Script npm · bỏ trống để chạy server.js<input
             v-model="form.Script"
@@ -1614,7 +1645,7 @@ onBeforeUnmount(() => {
           <p v-if="useTemplate" class="sub mt-2">Mẫu tải gói và có thể chạy script cài đặt của framework.</p>
         </div>
         <label
-          >Cổng dịch vụ · 0 để tự chọn khi tạo<input
+          >{{ form.Runtime === "php" ? "Cổng PHP dự phòng" : "Cổng dịch vụ" }} · 0 để tự chọn khi tạo<input
             type="number"
             :min="editing ? 1 : 0"
             max="65535"
