@@ -20,7 +20,7 @@ import (
 	"golang.org/x/mod/semver"
 )
 
-const Current = "v1.0.2"
+const Current = "v1.0.3"
 const repository = "repos/Hac-Phong/DevStack/releases"
 const maxZIP = 96 << 20
 

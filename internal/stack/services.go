@@ -519,11 +519,7 @@ func (e *Engine) start(target string) error {
 	return errors.Join(issues...)
 }
 func phpConfig(home, dir, name string) (string, error) {
-	op, err := phpOptions(home, dir)
-	if err != nil {
-		return "", err
-	}
-	ini, err := buildINI(dir, op)
+	ini, err := preparePHP(home, dir)
 	if err != nil {
 		return "", err
 	}

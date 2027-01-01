@@ -123,7 +123,7 @@ func Environment(home, cwd string) (string, error) {
 		return "", err
 	}
 	b := strings.Builder{}
-	fmt.Fprintf(&b, "DevStack 1.0.2 · %s\n", cwd)
+	fmt.Fprintf(&b, "DevStack 1.0.3 · %s\n", cwd)
 	if p.Name != "" {
 		fmt.Fprintln(&b, "Project", p.Name)
 	}
@@ -360,7 +360,7 @@ func Shell(home, name string) error {
 	if err != nil {
 		return err
 	}
-	c := exec.Command(shellPath(), "-NoLogo", "-NoExit", "-Command", "$Host.UI.RawUI.WindowTitle='DevStack Terminal'; Write-Host 'DevStack 1.0.2  |  ds env' -ForegroundColor Cyan")
+	c := exec.Command(shellPath(), "-NoLogo", "-NoExit", "-Command", "$Host.UI.RawUI.WindowTitle='DevStack Terminal'; Write-Host 'DevStack 1.0.3  |  ds env' -ForegroundColor Cyan")
 	c.Env = env
 	c.Dir = dir
 	return runInteractive(c)

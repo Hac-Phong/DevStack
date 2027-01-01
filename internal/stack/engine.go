@@ -57,6 +57,7 @@ func New(home string) (*Engine, error) {
 		db.Close()
 		return nil, err
 	}
+	e.prepareInstalledPHP()
 	return e, nil
 }
 func (e *Engine) Do(args []string) (r Result) {

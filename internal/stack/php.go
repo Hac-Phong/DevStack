@@ -92,7 +92,8 @@ func (e *Engine) phpSettings(version, raw string) (string, error) {
 				return "", err
 			}
 		}
-		return "Đã khôi phục mặc định. Khởi động lại PHP để áp dụng.", nil
+		_, err = preparePHP(e.home, dir)
+		return "Đã khôi phục mặc định. Khởi động lại PHP để áp dụng.", err
 	}
 	if err = json.Unmarshal([]byte(raw), &op); err != nil {
 		return "", err
@@ -118,7 +119,11 @@ func (e *Engine) phpSettings(version, raw string) (string, error) {
 			return "", fmt.Errorf("PHP từ chối cấu hình · %.700s", out)
 		}
 	}
-	return "Đã kiểm tra và lưu cấu hình. Khởi động lại các dịch vụ PHP để áp dụng.", writeYAML(path, op)
+	if err = writeYAML(path, op); err != nil {
+		return "", err
+	}
+	_, err = preparePHP(e.home, dir)
+	return "Đã kiểm tra và lưu cấu hình. Khởi động lại các dịch vụ PHP để áp dụng.", err
 }
 func AddDLL(home, version, name, path string) error {
 	if !verRE.MatchString(version) || !slices.Contains([]string{"xdebug", "redis", "imagick"}, name) || !strings.EqualFold(filepath.Ext(path), ".dll") {

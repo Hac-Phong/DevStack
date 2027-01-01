@@ -1,4 +1,10 @@
-# DevStack 1.0.2 · Windows 10/11 x64
+# DevStack 1.0.3 · Windows 10/11 x64
+
+## 1.0.3 · PHP Upload Fix
+
+- DevStack cấu hình `upload_tmp_dir` và `sys_temp_dir` trong thư mục `tmp` của bản cài cho PHP-CGI, CLI và tiến trình PHP con của Laravel. Bản sửa xử lý lỗi `UPLOAD_ERR_NO_TMP_DIR` (mã 6) khi máy chủ con thiếu TEMP và TMP.
+- Khi khởi động bộ quản lý, cài PHP hoặc tạo cấu hình chạy, DevStack tạo lại thư mục tạm nếu thiếu và cập nhật đường dẫn do DevStack quản lý. Với `bin/php/<phiên bản>/php.ini` đã có, DevStack sao lưu vào `config/php-<phiên bản>-before-upload-*.ini.bak` trước khi bổ sung giá trị mặc định. Đặt tùy chỉnh bên dưới khối DevStack. Thiết lập riêng có hiệu lực sau giá trị mặc định. Các tệp cấu hình theo dự án tiếp tục áp dụng cho CLI và CGI do DevStack khởi chạy.
+- Sau nâng cấp, mở lại DevStack và **dừng rồi chạy lại** các phiên `php artisan serve` hoặc `composer run dev` mở bên ngoài DevStack. Kiểm tra mục **Sức khỏe hệ thống → Tải tệp PHP** hoặc chạy `ds health`. Nếu còn lỗi, kiểm tra quyền ghi thư mục tạm, `file_uploads`, `open_basedir` và các tệp INI tùy chỉnh. Không cần cấp quyền ghi cho thư mục Windows.
 
 ## 1.0.2 · Local Domain
 

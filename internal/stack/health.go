@@ -102,6 +102,9 @@ func (e *Engine) health() []Check {
 		services = e.plan(c)
 	}
 	var blocked []string
+	if _, tmpErr := uploadDefaults(e.home); tmpErr != nil {
+		add("upload", "error", "upload_tmp", tmpErr.Error())
+	}
 	for _, dir := range []string{"config", "data", "logs", "run", "tmp", "www", "bin", "packages"} {
 		f, err := os.CreateTemp(e.path(dir), ".health-*")
 		if err == nil {
@@ -150,6 +153,14 @@ func (e *Engine) health() []Check {
 			}
 		}
 		checks = append(checks, row)
+		if row.Code == "modules" && runtime.GOOS == "windows" {
+			test := uploadCheck(ctx, e.home, dir, ini)
+			test.Service = id
+			checks = append(checks, test)
+			if name == "" {
+				checks = append(checks, uploadCheck(ctx, e.home, dir, ""))
+			}
+		}
 	}
 	for _, s := range services {
 		row := Check{Kind: s.Kind, Service: s.ID, Version: s.Version, Code: s.State, Status: "error", Detail: s.Detail}

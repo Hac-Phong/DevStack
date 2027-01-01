@@ -157,7 +157,14 @@ func (e *Engine) install(id string) error {
 			}
 		}
 		e.setProgress("Xác minh và cài " + id)
-		return e.unpack(p, zipPath)
+		if err := e.unpack(p, zipPath); err != nil {
+			return err
+		}
+		if p.Kind == "php" {
+			_, err := preparePHP(e.home, e.path("bin", "php", p.Version))
+			return err
+		}
+		return nil
 	}
 	return fmt.Errorf("Không có %s trong catalog", id)
 }

@@ -128,6 +128,10 @@ func TestExternalCaddy(t *testing.T) {
 		t.Fatal(err)
 	}
 	run(t, e, "start")
+	if err := writeFile(filepath.Join(p.External, "public", "upload.php"), []byte(uploadScript)); err != nil {
+		t.Fatal(err)
+	}
+	checkMultipart(t, "http://"+addr(c.HTTP)+"/upload.php", p.Domain, e.path("tmp"))
 	client := &http.Client{Timeout: 5 * time.Second, Transport: &http.Transport{}}
 	defer client.CloseIdleConnections()
 	for _, route := range []string{"/", "/books/42", "/.env"} {

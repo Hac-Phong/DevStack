@@ -562,6 +562,8 @@ onMounted(() => {
           </div>
           <p>
             Áp dụng cho localhost và terminal mới. Dự án giữ phiên bản riêng.
+            PHP dùng thư mục <code>DevStack/tmp</code> cho tệp tải lên.
+            Sau khi cập nhật, khởi động lại cả <code>php artisan serve</code> nếu đang chạy.
           </p>
           <template v-if="opts">
             <div class="grid grid-cols-3 gap-3">

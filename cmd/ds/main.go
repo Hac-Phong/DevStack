@@ -9,7 +9,7 @@ import (
 	"strings"
 )
 
-const help = `DevStack 1.0.2 · Windows x64
+const help = `DevStack 1.0.3 · Windows x64
  ds project <name> | ds run <name|-> <tool> [args]
  ds run - <bun|mailpit|meilisearch|adminer|minio|memcached> [args]
  ds engine mariadb|postgres|redis|mongodb <version> <port> | ds engine redis off
@@ -112,7 +112,7 @@ func main() {
 			r.Text, err = stack.ExtraAction(home, args[1], args[2], n, "")
 		}
 	case "version":
-		r.Text = "1.0.2"
+		r.Text = "1.0.3"
 	case "db":
 		req := stack.DBRequest{Action: "schemas"}
 		if len(args) > 1 {
