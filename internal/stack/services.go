@@ -17,20 +17,24 @@ import (
 )
 
 type Service struct {
-	Members                          []string
-	PIDs                             []int
-	iniHash                          string
-	CPU                              float64
-	RAM                              uint64
-	Seconds                          int64
-	BusyPort, Suggest                int
-	Owner                            string
-	ID, Kind, Version, State, Detail string
-	Ports                            []int
-	PID                              int
+	MinWorkers, MaxWorkers, BusyWorkers int
+	Requests, Restarts                  uint64
+	Members                             []string
+	PIDs                                []int
+	iniHash                             string
+	CPU                                 float64
+	RAM                                 uint64
+	Seconds                             int64
+	BusyPort, Suggest                   int
+	Owner                               string
+	ID, Kind, Version, State, Detail    string
+	Ports                               []int
+	PID                                 int
 }
 type process struct {
-	workers           []*exec.Cmd
+	routes            string
+	webConfig         Config
+	pool              *phpPool
 	startErr          string
 	since, lastSample time.Time
 	cpu, percent      float64
@@ -104,7 +108,12 @@ func (e *Engine) plan(c Config) []Service {
 		out[i].State = "stopped"
 		if proc := e.running[s.ID]; proc != nil {
 			out[i].State = "running"
-			out[i].PID = proc.cmd.Process.Pid
+			if proc.pool != nil {
+				proc.pool.snapshot(&out[i])
+			} else {
+				out[i].PID = proc.cmd.Process.Pid
+				out[i].PIDs = []int{out[i].PID}
+			}
 			e.metadata(&out[i], proc)
 			if proc.startErr != "" {
 				out[i].State = "unhealthy"
@@ -327,6 +336,9 @@ func (e *Engine) launch(s Service, c Config) error {
 	if s.Kind == "redis" {
 		cmd.Dir = e.dataDir(s)
 	}
+	if s.Kind == "caddy" {
+		prepareTree(cmd)
+	}
 	if web(s.Kind) {
 		cmd.Dir = e.path("run", s.Kind)
 		prepareTree(cmd)
@@ -347,6 +359,17 @@ func (e *Engine) launch(s Service, c Config) error {
 		cmd.Env = append(cmd.Env, "HOST=127.0.0.1", "NUXT_HOST=127.0.0.1", "NUXT_PORT="+strconv.Itoa(s.Ports[0]), "PORT="+strconv.Itoa(s.Ports[0]), "PATH="+filepath.Dir(exe)+string(os.PathListSeparator)+os.Getenv("PATH"))
 		prepareTree(cmd)
 	}
+	if s.Kind == "php" {
+		pool, er := newPHPPool(s, cmd)
+		if er != nil {
+			return fmt.Errorf("%w · xem %s", er, file)
+		}
+		p := &process{since: time.Now(), spec: s, pool: pool, done: make(chan struct{}), closeTree: func() { pool.close(); log.file.Close() }}
+		e.running[s.ID] = p
+		owned = false
+		e.event(s.ID, "Đã chạy PHP")
+		return nil
+	}
 	if err = cmd.Start(); err != nil {
 		if _, detail := diagnose(err.Error(), err); detail != "" {
 			return fmt.Errorf("%s · %w", detail, err)
@@ -354,7 +377,11 @@ func (e *Engine) launch(s Service, c Config) error {
 		return err
 	}
 	p := &process{since: time.Now(), spec: s, cmd: cmd, done: make(chan struct{})}
-	if s.Kind == "node" || web(s.Kind) {
+	if s.Kind == "caddy" {
+		p.routes = e.phpRouteKey(c)
+		p.webConfig = c
+	}
+	if s.Kind == "node" || web(s.Kind) || s.Kind == "caddy" {
 		p.closeTree, err = ownTree(cmd)
 		if err != nil {
 			_ = cmd.Process.Kill()
@@ -362,27 +389,10 @@ func (e *Engine) launch(s Service, c Config) error {
 			return err
 		}
 	}
-	if s.Kind == "php" {
-		for _, port := range s.Ports[1:] {
-			workerArgs := slices.Clone(args)
-			workerArgs[1] = addr(port)
-			worker := exec.Command(exe, workerArgs...)
-			worker.Dir, worker.Env, worker.WaitDelay = cmd.Dir, cmd.Env, cmd.WaitDelay
-			worker.Stdout, worker.Stderr = log, log
-			hide(worker)
-			if err := worker.Start(); err != nil {
-				_ = cmd.Process.Kill()
-				p.waitWorkers()
-				return fmt.Errorf("PHP worker %d: %w", port, err)
-			}
-			p.workers = append(p.workers, worker)
-		}
-	}
 	e.running[s.ID] = p
 	owned = false
-	var exited *exec.Cmd
 	go func() {
-		exited = p.waitWorkers()
+		_ = cmd.Wait()
 		log.file.Close()
 		if p.closeTree != nil {
 			p.closeTree()
@@ -394,10 +404,10 @@ func (e *Engine) launch(s Service, c Config) error {
 		select {
 		case <-p.done:
 			delete(e.running, s.ID)
-			if _, detail := diagnose(string(log.tail)+"\n"+exited.ProcessState.String(), nil); detail != "" {
+			if _, detail := diagnose(string(log.tail)+"\n"+cmd.ProcessState.String(), nil); detail != "" {
 				return fmt.Errorf("%s Xem logs/%s.log", detail, s.ID)
 			}
-			return fmt.Errorf("Tiến trình đã thoát (%s), xem %s", exited.ProcessState, file)
+			return fmt.Errorf("Tiến trình đã thoát (%s), xem %s", cmd.ProcessState, file)
 		case <-time.After(120 * time.Millisecond):
 		}
 		ok := true
@@ -450,7 +460,10 @@ func (e *Engine) stop(id string) error {
 		return nil
 	default:
 	}
-	if extra(p.spec.Kind) {
+	if p.pool != nil {
+		p.closeTree()
+		close(p.done)
+	} else if extra(p.spec.Kind) {
 		if err := e.stopDatabase(p.spec); err != nil {
 			return err
 		}

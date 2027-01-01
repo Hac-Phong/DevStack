@@ -255,9 +255,14 @@ onMounted(() => {
             <div class="min-w-0 grow">
               <strong>{{ s.ID }}</strong> · {{ s.Version }}
               <details v-if="sharedPHP(s)" class="sub break-words">
-                <summary class="cursor-pointer">PHP dùng chung · {{ phpSites(s).length }} site · {{ s.Ports.length }} worker</summary>
+                <summary class="cursor-pointer">PHP dùng chung · {{ phpSites(s).length }} site</summary>
                 {{ phpSites(s).join(", ") }}
               </details>
+              <div v-if="s.Kind === 'php'" class="sub">
+                {{ s.PIDs?.length || 0 }}/{{ s.MaxWorkers }} worker · {{ s.BusyWorkers }} bận ·
+                {{ s.Requests }} yêu cầu · {{ s.Restarts }} lần khôi phục
+                <div v-if="s.Detail">{{ s.Detail }}</div>
+              </div>
               <div class="sub">
                 Cổng {{ s.Ports.join(" / ") }}
                 {{ s.PID ? " · PID " + s.PIDs.join(" / ") : "" }}

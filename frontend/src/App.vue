@@ -84,6 +84,7 @@ type Settings = {
   LocalPHP: string;
   PHPPort: number;
   PHPWorkers: number;
+  PHPProfile: string;
   LocalTLS: boolean;
   HTTP: number;
   HTTPS: number;
@@ -103,6 +104,8 @@ type Service = {
   PID: number;
   PIDs?: number[];
   Members?: string[];
+  MaxWorkers: number;
+  Requests: number;
 };
 type Package = {
   Cached: number;
@@ -232,7 +235,8 @@ const prefs = ref<Settings>({
   LocalMode: "auto",
   LocalPHP: "8.4.29",
   PHPPort: 9000,
-  PHPWorkers: 2,
+  PHPWorkers: 4,
+  PHPProfile: "balanced",
   LocalTLS: true,
   HTTP: 80,
   HTTPS: 443,
@@ -743,7 +747,7 @@ onBeforeUnmount(() => {
   <div class="shell" :class="{ compact, night: dark }">
     <div v-if="compact" class="mini">
       <div class="heading">
-        <h2>DevStack <span class="sub">1.0.4</span></h2>
+        <h2>DevStack <span class="sub">1.0.5</span></h2>
         <button class="outline" @click="resize(false)">
           <Maximize2 />{{ tr("Mở rộng", "Expand") }}
         </button>
@@ -817,7 +821,7 @@ onBeforeUnmount(() => {
       </button>
       <footer>
         <i :class="{ on: data && !data.Error }"></i>
-        {{ data ? tr("Máy cục bộ","Local") : tr("Đang kết nối","Connecting") }} <span>1.0.4</span>
+        {{ data ? tr("Máy cục bộ","Local") : tr("Đang kết nối","Connecting") }} <span>1.0.5</span>
       </footer>
     </aside>
     <main v-show="!compact">
@@ -1051,9 +1055,9 @@ onBeforeUnmount(() => {
                           ? "MySQL"
                           : s.ID
                   }}</strong>
-                  <div class="sub">{{ s.Version }}</div>
+                  <div class="sub">{{ s.Version }}<span v-if="s.Kind === 'php'"> · {{ s.Requests }} yêu cầu</span></div>
                   <details v-if="sharedPHP(s)" class="sub break-words">
-                    <summary class="cursor-pointer">{{ phpSites(s).length }} site · {{ s.Ports.length }} worker</summary>
+                    <summary class="cursor-pointer">{{ phpSites(s).length }} site · {{ s.PIDs?.length || 0 }}/{{ s.MaxWorkers }} worker</summary>
                     <div v-for="name in phpSites(s)" :key="name">{{ name }}</div>
                   </details>
                 </div>
@@ -1409,6 +1413,19 @@ onBeforeUnmount(() => {
                   max="65535"
                   v-model.number="prefs.PHPPort"
               /></label>
+                <label>Hiệu năng PHP
+                  <select v-model="prefs.PHPProfile">
+                    <option value="eco">Eco · 1 worker</option>
+                    <option value="balanced">Balanced · 1–4 worker</option>
+                    <option value="performance">Performance · 2–8 worker</option>
+                    <option value="custom">Custom · tùy chỉnh</option>
+                  </select>
+                </label>
+                <label v-if="prefs.PHPProfile === 'custom'">Worker tối đa mỗi nhóm
+                  <select v-model.number="prefs.PHPWorkers">
+                    <option v-for="n in 8" :key="n" :value="n">{{ n }}</option>
+                  </select>
+                </label>
               <label class="flex gap-2 items-center"
                 ><input type="checkbox" v-model="prefs.LocalTLS" />Bật HTTPS cho
                 localhost</label

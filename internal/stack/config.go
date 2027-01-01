@@ -29,6 +29,7 @@ type Settings struct {
 	LocalPHP                           string
 	PHPPort                            int
 	PHPWorkers                         int
+	PHPProfile                         string
 	LocalTLS                           bool
 }
 type Project struct {
@@ -180,8 +181,11 @@ func (c Config) validate(home string) error {
 	if !verRE.MatchString(c.Caddy) || c.MySQL != "" && !verRE.MatchString(c.MySQL) {
 		return errors.New("Phiên bản dịch vụ không hợp lệ")
 	}
-	if c.PHPWorkers < 0 || c.PHPWorkers > 4 {
-		return errors.New("Số worker PHP phải từ 1 đến 4")
+	if !slices.Contains([]string{"", "eco", "balanced", "performance", "custom"}, c.PHPProfile) {
+		return errors.New("Chế độ hiệu năng PHP không hợp lệ")
+	}
+	if c.PHPWorkers < 0 || c.PHPWorkers > 8 || (c.PHPProfile == "custom" && c.PHPWorkers == 0) {
+		return errors.New("Số worker PHP phải từ 1 đến 8")
 	}
 	if !slices.Contains([]string{"auto", "always", "off"}, c.LocalMode) || !verRE.MatchString(c.LocalPHP) || c.PHPPort < 1 || c.PHPPort > 65535 {
 		return errors.New("Kiểm tra chế độ localhost, phiên bản PHP và cổng FastCGI")

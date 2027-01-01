@@ -74,6 +74,7 @@ func (e *Engine) watch(quit <-chan struct{}) {
 			if !e.closing {
 				e.reap()
 				e.retryFailed(time.Now())
+				e.syncPHPRoutes()
 			}
 			e.mu.Unlock()
 		}
@@ -108,16 +109,12 @@ func (e *Engine) retryFailed(now time.Time) {
 }
 func (e *Engine) metadata(s *Service, p *process) {
 	s.Seconds = int64(time.Since(p.since).Seconds())
-	cpu, ram := processStats(s.PID)
-	s.PIDs = []int{s.PID}
-	for _, worker := range p.workers {
-		pid := worker.Process.Pid
-		s.PIDs = append(s.PIDs, pid)
+	var cpu float64
+	for _, pid := range s.PIDs {
 		wc, wr := processStats(pid)
 		cpu += wc
-		ram += wr
+		s.RAM += wr
 	}
-	s.RAM = ram
 	now := time.Now()
 	if p.lastSample.IsZero() {
 		p.lastSample = now
@@ -280,7 +277,7 @@ func (e *Engine) reconcile(old Config) error {
 			active["php-"+name] = true
 		}
 		want, ok := desired[id]
-		if !ok || prev.Version != want.Version || prev.iniHash != want.iniHash || !slices.Equal(prev.Ports, want.Ports) || (prev.Kind == "node" && changed[strings.TrimPrefix(id, "node-")]) {
+		if !ok || prev.MinWorkers != want.MinWorkers || prev.MaxWorkers != want.MaxWorkers || prev.Version != want.Version || prev.iniHash != want.iniHash || !slices.Equal(prev.Ports, want.Ports) || (prev.Kind == "node" && changed[strings.TrimPrefix(id, "node-")]) {
 			delete(e.retry, id)
 			errs = append(errs, e.stop(id))
 		} else {
@@ -421,4 +418,32 @@ func (e *Engine) describeProject(p Project) string {
 		return "Node.js"
 	}
 	return "PHP"
+}
+
+// Only reload INI changes for known projects. Changes to the list of
+// trusted projects go through projectChange or explicit domain discovery.
+func (e *Engine) phpRouteKey(c Config) string {
+	var b strings.Builder
+	for _, s := range e.runtimes(c) {
+		if s.Kind == "php" {
+			fmt.Fprintf(&b, "%s/%s/%s/%v/%v;", s.ID, s.Version, s.iniHash, s.Members, s.Ports)
+		}
+	}
+	return fingerprint([]byte(b.String()))
+}
+
+func (e *Engine) syncPHPRoutes() {
+	web := e.running["caddy"]
+	if web == nil || web.routes == "" {
+		return
+	}
+	c, err := load(e.home)
+	if err != nil || !slices.Equal(c.Projects, web.webConfig.Projects) || e.phpRouteKey(c) == web.routes {
+		return
+	}
+	if err = e.reconcile(web.webConfig); err != nil {
+		e.event("php", err.Error())
+	} else {
+		e.event("php", "Đã cập nhật PHP và tuyến Caddy sau khi thay đổi INI")
+	}
 }

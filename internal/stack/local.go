@@ -38,8 +38,14 @@ func (c *Config) localDefaults(home string) {
 			}
 		}
 	}
+	if c.PHPProfile == "" {
+		c.PHPProfile = "balanced"
+		if c.PHPWorkers > 0 {
+			c.PHPProfile = "custom"
+		}
+	}
 	if c.PHPWorkers == 0 {
-		c.PHPWorkers = 2
+		c.PHPWorkers = 4
 	}
 	if c.PHPPort == 0 {
 		c.PHPPort = 9000

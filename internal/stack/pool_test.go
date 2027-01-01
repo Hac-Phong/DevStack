@@ -27,7 +27,7 @@ func TestSharedRuntimePlan(t *testing.T) {
 	run(t, e, "new", "legacy", "8.3.38")
 	r = run(t, e, "new-node", "api", "22.24.0")
 	groups := e.runtimes(r.Config)
-	if len(groups) != 3 || len(groups[0].Members) != 3 || !slices.Equal(groups[0].Ports, []int{9000, 9001}) {
+	if len(groups) != 3 || len(groups[0].Members) != 3 || !slices.Equal(groups[0].Ports, []int{9000}) {
 		t.Fatal(groups)
 	}
 	c := r.Config
@@ -58,7 +58,7 @@ func TestSharedRuntimePlan(t *testing.T) {
 	if g := e.runtimes(r.Config); len(g) != 6 {
 		t.Fatal(g)
 	}
-	if e.Do([]string{"php", "mode", "gamma", "invalid"}).Error == "" || e.Do([]string{"settings", `{"PHPWorkers":5}`}).Error == "" {
+	if e.Do([]string{"php", "mode", "gamma", "invalid"}).Error == "" || e.Do([]string{"settings", `{"PHPWorkers":9}`}).Error == "" {
 		t.Fatal("bad mode or limit accepted")
 	}
 }
@@ -107,7 +107,7 @@ func TestSharedFastCGI(t *testing.T) {
 	}
 	r := run(t, e, "start")
 	group := r.Services[0]
-	if group.ID != "php" || len(group.PIDs) != 2 || len(e.running) != 2 {
+	if group.ID != "php" || len(group.PIDs) != 1 || len(e.running) != 2 {
 		t.Fatal(r.Services)
 	}
 	client := &http.Client{Timeout: 5 * time.Second, Transport: &http.Transport{}}
@@ -141,6 +141,7 @@ func TestSharedFastCGI(t *testing.T) {
 		reply := <-replies
 		name, pid, _ := strings.Cut(reply, ":")
 		id, _ := strconv.Atoi(pid)
+		group = run(t, e, "status").Services[0]
 		if !slices.Contains(group.PIDs, id) {
 			t.Fatal(reply, group)
 		}
@@ -150,9 +151,29 @@ func TestSharedFastCGI(t *testing.T) {
 	if len(pids) != 2 || !got["alpha"] || !got["gamma"] {
 		t.Fatal(got, pids)
 	}
+	if group.Requests != 2 || len(group.PIDs) != 2 {
+		t.Fatal(group)
+	}
+	poolBefore := e.running["php"].pool
+	poolBefore.mu.Lock()
+	victim := poolBefore.workers[1]
+	poolBefore.mu.Unlock()
+	if err := victim.cmd.Process.Kill(); err != nil {
+		t.Fatal(err)
+	}
+	<-victim.done
+	poolBefore.maintain(time.Now())
+	after := run(t, e, "status").Services[0]
+	if len(after.PIDs) != 2 || after.PIDs[0] != group.PIDs[0] || after.PIDs[1] == group.PIDs[1] {
+		t.Fatal(after)
+	}
+	poolBefore.maintain(time.Now().Add(2 * time.Minute))
+	if len(run(t, e, "status").Services[0].PIDs) != 1 {
+		t.Fatal("idle trim")
+	}
 	run(t, e, "php", "mode", "gamma", "isolated")
 	isolated := e.running["php-gamma"]
-	if isolated == nil || request("gamma") != fmt.Sprintf("gamma:%d", isolated.cmd.Process.Pid) {
+	if isolated == nil || request("gamma") != fmt.Sprintf("gamma:%d", isolated.pool.workers[0].cmd.Process.Pid) {
 		t.Fatal("isolated route")
 	}
 	run(t, e, "php", "mode", "gamma", "auto")
@@ -166,15 +187,45 @@ func TestSharedFastCGI(t *testing.T) {
 	run(t, e, "start", "php-gamma")
 	run(t, e, "logs", "php-alpha")
 	proc := e.running["php"]
-	if err := proc.workers[0].Process.Kill(); err != nil {
+	pool := proc.pool
+	pool.mu.Lock()
+	first := pool.workers[0]
+	pool.mu.Unlock()
+	if err := first.cmd.Process.Kill(); err != nil {
 		t.Fatal(err)
 	}
-	select {
-	case <-proc.done:
-	case <-time.After(5 * time.Second):
-		t.Fatal("failed worker did not close the group")
+	<-first.done
+	pool.maintain(time.Now())
+	status := run(t, e, "status").Services[0]
+	if status.Restarts != 1 || len(status.PIDs) != 1 || !strings.HasPrefix(request("beta"), "beta:") {
+		t.Fatal(status)
 	}
-	if ready(ports[1]) || ready(ports[2]) {
-		t.Fatal("orphan worker")
+	if err := writeFile(e.path("config", "php-gamma.ini"), []byte("memory_limit=128M\n")); err != nil {
+		t.Fatal(err)
+	}
+	e.syncPHPRoutes()
+	if e.running["php-gamma"] == nil || !strings.HasPrefix(request("gamma"), "gamma:") {
+		t.Fatal("failed to reconcile INI change")
+	}
+	run(t, e, "stop")
+	if ready(ports[1]) {
+		t.Fatal("orphan listener")
+	}
+}
+
+func TestWorkerProfiles(t *testing.T) {
+	e := engine(t)
+	for _, v := range []struct {
+		profile   string
+		low, high int
+	}{{"eco", 1, 1}, {"balanced", 1, 4}, {"performance", 2, 8}, {"custom", 1, 6}} {
+		r := run(t, e, "settings", fmt.Sprintf(`{"PHPProfile":"%s","PHPWorkers":6}`, v.profile))
+		low, high := r.Config.workerLimits()
+		if low != v.low || high != v.high {
+			t.Fatal(v, r.Config)
+		}
+	}
+	if e.Do([]string{"settings", `{"PHPProfile":"unknown"}`}).Error == "" {
+		t.Fatal("invalid mode")
 	}
 }

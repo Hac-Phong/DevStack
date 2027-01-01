@@ -9,7 +9,7 @@ import (
 	"strings"
 )
 
-const help = `DevStack 1.0.4 · Windows x64
+const help = `DevStack 1.0.5 · Windows x64
  ds project <name> | ds run <name|-> <tool> [args]
  ds run - <bun|mailpit|meilisearch|adminer|minio|memcached> [args]
  ds engine mariadb|postgres|redis|mongodb <version> <port> | ds engine redis off
@@ -113,7 +113,7 @@ func main() {
 			r.Text, err = stack.ExtraAction(home, args[1], args[2], n, "")
 		}
 	case "version":
-		r.Text = "1.0.4"
+		r.Text = "1.0.5"
 	case "db":
 		req := stack.DBRequest{Action: "schemas"}
 		if len(args) > 1 {
@@ -222,6 +222,9 @@ func main() {
 		case "status", "start", "restart", "stop", "doctor":
 			for _, s := range r.Services {
 				fmt.Printf("%-20s %-12s %-13s pids=%v ports=%v %s\n", s.ID, s.Version, s.State, s.PIDs, s.Ports, strings.TrimSpace(s.Detail))
+				if s.Kind == "php" {
+					fmt.Printf("  workers=%d/%d busy=%d requests=%d restarts=%d\n", len(s.PIDs), s.MaxWorkers, s.BusyWorkers, s.Requests, s.Restarts)
+				}
 				if len(s.Members) > 0 {
 					fmt.Println("  →", strings.Join(s.Members, ", "))
 				}
